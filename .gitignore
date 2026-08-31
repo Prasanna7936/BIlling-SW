@@ -1,0 +1,11 @@
+# macOS
+.DS_Store
+._*
+
+# Editor / OS noise
+*.swp
+Thumbs.db
+
+# Local env — never commit connection strings or keys
+.env
+.env.*

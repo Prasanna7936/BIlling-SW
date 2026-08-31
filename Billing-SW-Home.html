@@ -1,0 +1,2223 @@
+<!DOCTYPE html><html><head><meta charset="UTF-8" /><title>Billing SW - Home</title><script src="https://unpkg.com/react@18/umd/react.development.js"></script><script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script><script src="https://unpkg.com/@babel/standalone/babel.min.js"></script><script src="https://cdn.tailwindcss.com"></script><script src="payment-store.js"></script><style>
+  input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+</style></head><body><div id="root"></div><script type="text/babel">
+// Blurs a focused numeric input on mouse-wheel scroll so scrolling the page
+// never silently changes its value — a standard companion to hiding the
+// spinner arrows, applies to every input[type=number] without needing a
+// handler wired on each one individually.
+document.addEventListener("wheel", function (e) {
+  if (document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.type === "number") {
+    document.activeElement.blur();
+  }
+}, { passive: true });
+
+function formatINR(amount) {
+  var n = Number(amount) || 0;
+  var sign = n < 0 ? '-' : '';
+  return sign + '₹' + Math.abs(n).toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+var ICONS = {
+  invoice: "M9 12h6m-6 4h6m-7 8h8a2 2 0 002-2V6a2 2 0 00-2-2H9a2 2 0 00-2 2v16a2 2 0 002 2z",
+  payment: "M12 8c-1.657 0-3 .672-3 1.5S10.343 11 12 11s3 .672 3 1.5-1.343 1.5-3 1.5m0-6V6m0 1.5v9m0 1.5v-1.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
+  recurring: "M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15",
+  statement: "M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2",
+  mail: "M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z",
+  link: "M13.828 10.172a4 4 0 010 5.656l-3 3a4 4 0 11-5.656-5.656l1.5-1.5M10.172 13.828a4 4 0 010-5.656l3-3a4 4 0 115.656 5.656l-1.5 1.5",
+  credit: "M20 12H4M4 12l6-6M4 12l6 6",
+  plus: "M12 4v16m8-8H4",
+  chevronDown: "M19 9l-7 7-7-7",
+  search: "M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16z",
+  bell: "M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9",
+  trash: "M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3M4 7h16",
+  x: "M6 18L18 6M6 6l12 12",
+  upload: "M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5-5 5 5M12 5v12",
+  edit: "M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
+};
+
+function Icon(props) {
+  var name = props.name;
+  var className = props.className || "w-4 h-4";
+  var path = ICONS[name] || ICONS.invoice;
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+      <path strokeLinecap="round" strokeLinejoin="round" d={path} />
+    </svg>
+  );
+}
+
+
+function Button(props) {
+  var variant = props.variant || "primary";
+  var size = props.size || "md";
+  var base = "inline-flex items-center justify-center gap-1.5 font-medium rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+  var variants = {
+    primary: "bg-blue-600 text-white hover:bg-blue-700",
+    secondary: "bg-white text-gray-700 border border-gray-300 hover:bg-gray-50",
+    ghost: "text-gray-600 hover:bg-gray-100",
+    danger: "bg-red-600 text-white hover:bg-red-700",
+    link: "text-blue-600 hover:underline"
+  };
+  var sizes = { sm: "px-2.5 py-1.5 text-xs", md: "px-3.5 py-2 text-sm", lg: "px-5 py-2.5 text-sm" };
+  var cls = base + " " + (variants[variant] || variants.primary) + " " + (sizes[size] || sizes.md) + " " + (props.className || "");
+  return (
+    <button type={props.type || "button"} className={cls} onClick={props.onClick} disabled={props.disabled}>
+      {props.children}
+    </button>
+  );
+}
+
+var BADGE_TONES = {
+  gray: "bg-gray-100 text-gray-700",
+  green: "bg-green-100 text-green-700",
+  yellow: "bg-yellow-100 text-yellow-800",
+  red: "bg-red-100 text-red-700",
+  blue: "bg-blue-100 text-blue-700",
+  purple: "bg-purple-100 text-purple-700",
+  orange: "bg-orange-100 text-orange-700"
+};
+
+function Badge(props) {
+  var tone = props.tone || "gray";
+  return <span className={"inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium " + (BADGE_TONES[tone] || BADGE_TONES.gray)}>{props.children}</span>;
+}
+
+
+function statusTone(status) {
+  var map = { Paid: "green", Sent: "blue", Draft: "gray", Overdue: "red", "Partially Paid": "orange", Pending: "yellow", Active: "green", Closed: "gray", Void: "gray", "Write-off": "purple", Converted: "yellow", Success: "green", Expired: "red", Cancelled: "gray", Paused: "yellow", Superseded: "gray" };
+  return map[status] || "gray";
+}
+
+function Card(props) {
+  return <div className={"bg-white border border-gray-200 rounded-lg " + (props.className || "")}>{props.children}</div>;
+}
+
+function SectionHeader(props) {
+  return (
+    <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+      <h3 className="text-sm font-semibold text-gray-800">{props.title}</h3>
+      <div>{props.action}</div>
+    </div>
+  );
+}
+
+function StatCard(props) {
+  return (
+    <div className="flex-1 px-4 py-3 border-r border-gray-100 last:border-r-0">
+      <p className="text-xs text-gray-500">{props.label}</p>
+      <p className="text-lg font-semibold text-gray-800 mt-0.5">{props.value}</p>
+    </div>
+  );
+}
+
+function DataTable(props) {
+  var columns = props.columns || [];
+  var rows = props.rows || [];
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="bg-gray-50 border-b border-gray-200">
+            {columns.map(function(col, i) {
+              return <th key={i} className="text-left px-4 py-2.5 font-medium text-gray-500 text-xs uppercase tracking-wide">{col.header}</th>;
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.length === 0 ? (
+            <tr><td colSpan={columns.length} className="text-center text-gray-400 py-10">No records found</td></tr>
+          ) : rows.map(function(row, ri) {
+            return (
+              <tr key={ri} className="border-b border-gray-100 hover:bg-gray-50">
+                {columns.map(function(col, ci) {
+                  return <td key={ci} className="px-4 py-3 text-gray-700">{col.render ? col.render(row) : row[col.key]}</td>;
+                })}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+
+var urlParams = new URLSearchParams(window.location.search);
+var initialCustomerId = urlParams.get("customerId");
+
+// When opened from the CRM, real customer details are passed as URL params so
+// a brand-new payment workspace is seeded from them.
+var crmSeed = null;
+if (urlParams.get("name") || urlParams.get("email") || urlParams.get("phone")) {
+  crmSeed = {
+    name: urlParams.get("name") || "",
+    email: urlParams.get("email") || "",
+    phone: urlParams.get("phone") || "",
+    contactPerson: urlParams.get("contactPerson") || "",
+    billingAddress: urlParams.get("billingAddress") || "",
+    gstin: urlParams.get("gstin") || "",
+    gstApplicable: urlParams.get("gstApplicable") || "",
+    taxable: urlParams.get("taxable") === "1",
+    monthlyRent: urlParams.get("monthlyRent") || 0,
+    pricePerSft: urlParams.get("pricePerSft") || 0,
+    billingStartDate: urlParams.get("billingStartDate") || "",
+    totalStorageArea: urlParams.get("totalStorageArea") || 0,
+    billingCycle: urlParams.get("billingCycle") || "",
+    billingFrequency: urlParams.get("billingFrequency") || "",
+    prorataApplicable: urlParams.get("prorataApplicable") || ""
+  };
+}
+// The customer is chosen at runtime now (App holds it in state), so nothing is
+// read from or written to storage until one is opened.
+
+// Keeps ?customerId in the address bar as the app moves between the dashboard
+// and a workspace: the three detail pages build their returnUrl from it, so
+// dropping it would break every Close button.
+function syncCustomerUrl(id) {
+  var params = new URLSearchParams(window.location.search);
+  if (id) params.set("customerId", id); else params.delete("customerId");
+  // tab/sub only make sense inside a workspace
+  if (!id) { params.delete("tab"); params.delete("sub"); }
+  var qs = params.toString();
+  window.history.pushState({ customerId: id || null }, "", window.location.pathname + (qs ? "?" + qs : ""));
+}
+
+// Slugs (not raw labels) are used in the `tab`/`sub` URL params so they stay
+// stable, URL-safe query values across the main tabs and Transactions sub-tabs.
+function slugify(s) {
+  return (s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-+|-+$)/g, "");
+}
+function labelForSlug(list, slug, fallback) {
+  var match = list.filter(function(t){ return slugify(t) === slug; })[0];
+  return match || fallback;
+}
+// The URL a Close button on a detail page should return to when the user
+// came from this Transactions sub-tab — carried as `returnUrl` on any link
+// out to a Proforma/Tax Invoice detail page.
+function transactionsTabUrl(customerId, sub) {
+  return "Billing-SW-Home.html?customerId=" + encodeURIComponent(customerId) + "&tab=transactions&sub=" + slugify(sub);
+}
+
+function buildInvoiceColumns(customerId, returnUrl) {
+  return [
+    { key: "id", header: "Proforma No.", render: function(r){
+        return <a href={"proforma-details.html?customerId=" + encodeURIComponent(customerId) + "&invoiceId=" + encodeURIComponent(r.id) + "&returnUrl=" + encodeURIComponent(returnUrl)} className="text-blue-600 hover:underline font-medium">{r.id}</a>;
+      }
+    },
+    { key: "type", header: "Charge Type", render: function(r){ return r.type || "Monthly Rental"; } },
+    { key: "date", header: "Proforma Date" },
+    { key: "amount", header: "Amount", render: function(r){ return formatINR(r.amount); } },
+    // Status is read-only here — it's driven entirely by actions on the Proforma
+    // Invoice page (Send, Record Payment / Generate Tax Invoice, Void, Write Off,
+    // and the automatic Overdue check), never set manually.
+    { key: "status", header: "Status", render: function(r){
+        return <Badge tone={statusTone(r.status)}>{r.status}</Badge>;
+      }
+    }
+  ];
+}
+
+function buildTaxInvoiceColumns(customerId, returnUrl) {
+  return [
+    { key: "id", header: "Invoice Number", render: function(r){
+        return <a href={"tax-invoice-details.html?customerId=" + encodeURIComponent(customerId) + "&invoiceId=" + encodeURIComponent(r.id) + "&returnUrl=" + encodeURIComponent(returnUrl)} className="text-blue-600 hover:underline font-medium">{r.id}</a>;
+      }
+    },
+    { key: "proformaId", header: "Proforma Number", render: function(r){
+        return <a href={"proforma-details.html?customerId=" + encodeURIComponent(customerId) + "&invoiceId=" + encodeURIComponent(r.proformaId) + "&returnUrl=" + encodeURIComponent(returnUrl)} className="text-blue-600 hover:underline">{r.proformaId}</a>;
+      }
+    },
+    { key: "type", header: "Charge Type", render: function(r){ return r.type || "Monthly Rental"; } },
+    { key: "date", header: "Invoice Date" },
+    // Status is read-only here — driven entirely by actions on the Tax Invoice
+    // page (Record Payment, Void, Write Off), never set manually.
+    { key: "status", header: "Status", render: function(r){
+        return <Badge tone={statusTone(r.status)}>{r.status}</Badge>;
+      }
+    }
+  ];
+}
+
+var paymentColumns = [
+  { key: "id", header: "Payment #" },
+  { key: "date", header: "Date" },
+  { key: "mode", header: "Mode" },
+  { key: "invoice", header: "Proforma No." },
+  { key: "amount", header: "Amount", render: function(r){ return formatINR(r.amount); } },
+  // Payments recorded before this field existed have no stored status — they
+  // still represent completed payments, so default to "Success" for display.
+  { key: "status", header: "Status", render: function(r){ return <Badge tone={statusTone(r.status || "Success")}>{r.status || "Success"}</Badge>; } }
+];
+
+var creditNoteColumns = [
+  { key: "id", header: "Credit Note #" },
+  { key: "date", header: "Date" },
+  { key: "amount", header: "Amount", render: function(r){ return formatINR(r.amount); } },
+  { key: "balance", header: "Balance", render: function(r){ return formatINR(r.balance); } },
+  { key: "status", header: "Status", render: function(r){ return <Badge tone="yellow">{r.status}</Badge>; } }
+];
+
+function buildPaymentLinkColumns(returnUrl) {
+  return [
+    { key: "id", header: "Link ID" },
+    { key: "invoiceIds", header: "# Invoices", render: function(r){ return (r.invoiceIds || []).length; } },
+    { key: "amount", header: "Amount", render: function(r){ return formatINR(r.amount); } },
+    { key: "date", header: "Created Date" },
+    { key: "expiryDate", header: "Expiry Date" },
+    { key: "status", header: "Status", render: function(r){ return <Badge tone={statusTone(r.status)}>{r.status}</Badge>; } },
+    { key: "copy", header: "Copy Link", render: function(r){
+        return <button onClick={function(){ navigator.clipboard.writeText(r.link); }} className="text-xs font-medium text-blue-600 hover:underline">Copy Link</button>;
+      }
+    },
+    { key: "view", header: "View Details", render: function(r){
+        return <a href={"payment-link.html?linkId=" + encodeURIComponent(r.linkToken) + "&returnUrl=" + encodeURIComponent(returnUrl)} className="text-xs font-medium text-blue-600 hover:underline">View Details</a>;
+      }
+    }
+  ];
+}
+
+window.__COLS = {
+  paymentColumns: paymentColumns,
+  creditNoteColumns: creditNoteColumns
+};
+
+function ReadOnlyField(props) {
+  return (
+    <div>
+      <p className="text-xs text-gray-500">{props.label}</p>
+      <p className="text-sm font-medium text-gray-800 mt-1">{props.value}</p>
+    </div>
+  );
+}
+
+
+// Draft/Void/Write-off Proformas never appear on the statement — they were
+// either never issued or reversed out of the customer's history. Tax
+// Invoices aren't listed separately either, since they'd double-count
+// against the Proforma debit that generated them.
+var STATEMENT_ELIGIBLE_STATUSES = ["Sent", "Overdue", "Partially Paid", "Converted"];
+var STATEMENT_RANGE_OPTIONS = ["Current Month", "Last 3 Months", "Last 6 Months", "Custom"];
+
+// Builds the customer's full chronological ledger from scratch — one Debit
+// per eligible Proforma (its full original amount, on the date it was
+// issued) and one Credit per Payment and per Customer Credit note. This is
+// computed independently of customer.outstanding (which has a known bug),
+// so it's internally correct even if it doesn't match the Overview figure.
+function buildCustomerLedger(invoices, payments, creditNotes) {
+  var rows = [];
+  (invoices || []).forEach(function(inv){
+    if (STATEMENT_ELIGIBLE_STATUSES.indexOf(inv.status) === -1) return;
+    rows.push({ date: inv.date, type: "Proforma Invoice", ref: inv.id, debit: Number(inv.amount) || 0, credit: 0, _order: 0 });
+  });
+  (payments || []).forEach(function(p){
+    rows.push({ date: p.date, type: "Payment", ref: p.id, debit: 0, credit: Number(p.amount) || 0, _order: 1 });
+  });
+  (creditNotes || []).forEach(function(c){
+    rows.push({ date: c.date, type: "Customer Credit", ref: c.id, debit: 0, credit: Number(c.amount) || 0, _order: 2 });
+  });
+  rows.sort(function(a, b){
+    var da = parseDMY(a.date).getTime(), db = parseDMY(b.date).getTime();
+    if (da !== db) return da - db;
+    if (a._order !== b._order) return a._order - b._order;
+    return a.ref < b.ref ? -1 : (a.ref > b.ref ? 1 : 0);
+  });
+  var running = 0;
+  return rows.map(function(r){
+    running = Math.round((running + r.debit - r.credit) * 100) / 100;
+    return { date: r.date, type: r.type, ref: r.ref, debit: r.debit, credit: r.credit, balance: running };
+  });
+}
+
+// Slices the full ledger to a date window. Opening Balance for the window
+// is the running balance carried in from everything before it started —
+// not zero — so a filtered view still reads correctly on its own.
+function filterLedgerByRange(fullLedger, start, end) {
+  if (!start || !end) {
+    var lastBalance = fullLedger.length ? fullLedger[fullLedger.length - 1].balance : 0;
+    return { openingBalance: 0, closingBalance: lastBalance, entries: fullLedger };
+  }
+  var opening = 0;
+  var filtered = [];
+  fullLedger.forEach(function(entry){
+    var d = parseDMY(entry.date);
+    if (d < start) {
+      opening = entry.balance;
+    } else if (d <= end) {
+      filtered.push(entry);
+    }
+  });
+  var closing = filtered.length ? filtered[filtered.length - 1].balance : opening;
+  return { openingBalance: opening, closingBalance: closing, entries: filtered };
+}
+
+function parseIsoLocal(iso) {
+  var p = (iso || "").split("-");
+  return p.length === 3 ? new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2])) : null;
+}
+
+// Current Month / Last 3 / Last 6 are calendar-aligned (from the 1st of the
+// starting month through today), matching typical billing-statement
+// semantics rather than a rolling N-day window.
+function statementRangeBounds(rangeKey, customFromIso, customToIso) {
+  var now = new Date();
+  var todayLocal = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (rangeKey === "Custom") {
+    return { start: parseIsoLocal(customFromIso), end: parseIsoLocal(customToIso) };
+  }
+  var monthsBack = rangeKey === "Last 3 Months" ? 2 : (rangeKey === "Last 6 Months" ? 5 : 0);
+  return { start: new Date(now.getFullYear(), now.getMonth() - monthsBack, 1), end: todayLocal };
+}
+
+function StatementPanel(props) {
+  var data = props.data;
+  var rangeState = React.useState("Current Month"), range = rangeState[0], setRange = rangeState[1];
+  var customFromState = React.useState(""), customFrom = customFromState[0], setCustomFrom = customFromState[1];
+  var customToState = React.useState(""), customTo = customToState[0], setCustomTo = customToState[1];
+
+  var fullLedger = buildCustomerLedger(data.invoices, data.payments, data.creditNotes);
+  var bounds = statementRangeBounds(range, customFrom, customTo);
+  var st = filterLedgerByRange(fullLedger, bounds.start, bounds.end);
+
+  return (
+    <Card>
+      <SectionHeader title="Customer Statement" action={
+        <div className="flex items-center gap-2 flex-wrap justify-end">
+          {STATEMENT_RANGE_OPTIONS.map(function(r, i){
+            return (
+              <button key={i} onClick={function(){ setRange(r); }} className={"px-3 py-1.5 rounded-md text-xs font-medium border " + (range === r ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-600 border-gray-300 hover:bg-gray-50")}>
+                {r}
+              </button>
+            );
+          })}
+          {range === "Custom" && (
+            <div className="flex items-center gap-2">
+              <input type="date" className="px-2 py-1.5 border border-gray-300 rounded-md text-xs" value={customFrom} onChange={function(e){ setCustomFrom(e.target.value); }} />
+              <span className="text-xs text-gray-400">to</span>
+              <input type="date" className="px-2 py-1.5 border border-gray-300 rounded-md text-xs" value={customTo} onChange={function(e){ setCustomTo(e.target.value); }} />
+            </div>
+          )}
+        </div>
+      } />
+      <div className="flex divide-x divide-gray-100">
+        <StatCard label="Opening Balance" value={formatINR(st.openingBalance)} />
+        <StatCard label="Closing Balance" value={formatINR(st.closingBalance)} />
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-gray-50 border-b border-gray-200">
+              <th className="text-left px-4 py-2.5 text-xs font-medium text-gray-500 uppercase">Date</th>
+              <th className="text-left px-4 py-2.5 text-xs font-medium text-gray-500 uppercase">Type</th>
+              <th className="text-left px-4 py-2.5 text-xs font-medium text-gray-500 uppercase">Reference</th>
+              <th className="text-right px-4 py-2.5 text-xs font-medium text-gray-500 uppercase">Debit</th>
+              <th className="text-right px-4 py-2.5 text-xs font-medium text-gray-500 uppercase">Credit</th>
+              <th className="text-right px-4 py-2.5 text-xs font-medium text-gray-500 uppercase">Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {st.entries.length === 0 ? (
+              <tr><td colSpan="6" className="text-center text-gray-400 py-10">No statement activity in this period</td></tr>
+            ) : st.entries.map(function(e, i) {
+              return (
+                <tr key={i} className="border-b border-gray-100">
+                  <td className="px-4 py-2.5 text-gray-700">{e.date}</td>
+                  <td className="px-4 py-2.5 text-gray-700">{e.type}</td>
+                  <td className="px-4 py-2.5 text-gray-700">{e.ref}</td>
+                  <td className="px-4 py-2.5 text-right text-gray-700">{e.debit ? formatINR(e.debit) : "-"}</td>
+                  <td className="px-4 py-2.5 text-right text-gray-700">{e.credit ? formatINR(e.credit) : "-"}</td>
+                  <td className="px-4 py-2.5 text-right text-gray-700">{formatINR(e.balance)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+
+var TERMS_OPTIONS = ["Due on Receipt", "Net 15", "Net 30", "Net 45", "Net 60"];
+var GST_RATE = 0.18;
+var INVOICE_TYPES = ["Recurring Rental", "Pro-rata Rental", "Late Fee", "Pickup & Other Charges"];
+var CHARGE_TYPES = ["Transportation", "Labour Charges", "Handling Charges", "Onboarding Charges", "Inventory Charges", "Equipment Charges"];
+var UNIT_OPTIONS = ["Trip", "Person", "Job", "Items", "Day"];
+
+function parseDMY(str) {
+  var p = (str || "").split("/");
+  return new Date(Number(p[2]), Number(p[1]) - 1, Number(p[0]));
+}
+
+function todayDMY() {
+  var d = new Date();
+  var dd = String(d.getDate()).padStart(2, "0");
+  var mm = String(d.getMonth() + 1).padStart(2, "0");
+  return dd + "/" + mm + "/" + d.getFullYear();
+}
+
+function daysInMonthOf(dateStr) {
+  var d = parseDMY(dateStr);
+  return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+}
+
+function chargeableDaysFrom(dateStr) {
+  var d = parseDMY(dateStr);
+  return daysInMonthOf(dateStr) - d.getDate() + 1;
+}
+
+function diffDaysFromToday(dateStr, todayStr) {
+  if (!dateStr) return 0;
+  var diff = Math.round((parseDMY(todayStr).getTime() - parseDMY(dateStr).getTime()) / 86400000);
+  return Math.max(0, diff);
+}
+
+function prorataRate(monthlyRental, billingStartDate) {
+  if (!billingStartDate) return 0;
+  var totalDays = daysInMonthOf(billingStartDate);
+  var chargeableDays = chargeableDaysFrom(billingStartDate);
+  var dailyRent = totalDays ? (Number(monthlyRental) || 0) / totalDays : 0;
+  return dailyRent * chargeableDays;
+}
+
+function lateFeeRate(feeType, feeValue, refInvoice) {
+  if (feeType === "Percentage") {
+    return ((Number(feeValue) || 0) / 100) * (refInvoice ? Number(refInvoice.amount) || 0 : 0);
+  }
+  return Number(feeValue) || 0;
+}
+
+function rowAmount(row) {
+  var base = (Number(row.qty) || 0) * (Number(row.rate) || 0);
+  var tax = row.tax === "GST" ? base * GST_RATE : 0;
+  return base + tax;
+}
+
+function computeGstSplit(items) {
+  var subTotal = items.reduce(function(sum, row){ return sum + (Number(row.qty)||0) * (Number(row.rate)||0); }, 0);
+  var gstBase = items.reduce(function(sum, row){ var base=(Number(row.qty)||0)*(Number(row.rate)||0); return sum + (row.tax === "GST" ? base : 0); }, 0);
+  var half = gstBase * (GST_RATE / 2);
+  return { subTotal: subTotal, cgst: half, sgst: half, total: subTotal + half * 2 };
+}
+
+function defaultRecurringRow(customer, startDate) {
+  var amt = customer.monthlyRent;
+  var sd = startDate || "16/07/2026";
+  return { description: "Monthly Storage Rental", rentalAmount: amt, billingPeriod: "Monthly", startDate: sd, tax: "GST", qty: 1, rate: amt };
+}
+
+function defaultProrataRow(customer, startDate) {
+  var monthlyRental = customer.monthlyRent;
+  var sd = startDate || "16/07/2026";
+  return { description: "Prorata Storage Rental", monthlyRental: monthlyRental, billingStartDate: sd, tax: "GST", qty: 1, rate: prorataRate(monthlyRental, sd) };
+}
+
+function defaultLateFeeRow(invoices) {
+  var ref = invoices && invoices[0] ? invoices[0] : null;
+  var feeType = "Fixed Amount";
+  var feeValue = 1000;
+  return {
+    invoiceRef: ref ? ref.id : "",
+    dueDate: ref ? ref.dueDate : "",
+    daysDelayed: ref ? diffDaysFromToday(ref.dueDate, "16/07/2026") : 0,
+    feeType: feeType,
+    feeValue: feeValue,
+    description: "Late Payment Charges",
+    tax: "GST",
+    qty: 1,
+    rate: lateFeeRate(feeType, feeValue, ref)
+  };
+}
+
+function defaultPickupRow(chargeType) {
+  return { chargeType: chargeType || CHARGE_TYPES[0], description: "", qty: 1, unit: "Trip", rate: 0, tax: "GST" };
+}
+
+function defaultRowForType(type, customer, invoices, startDate) {
+  if (type === "Pro-rata Rental") return defaultProrataRow(customer, startDate);
+  if (type === "Late Fee") return defaultLateFeeRow(invoices);
+  if (type === "Pickup & Other Charges") return defaultPickupRow();
+  return defaultRecurringRow(customer, startDate);
+}
+
+function termsToDays(term) {
+  var map = { "Due on Receipt": 0, "Net 15": 15, "Net 30": 30, "Net 45": 45, "Net 60": 60 };
+  return map[term] || 0;
+}
+
+function addDaysToDMY(dateStr, days) {
+  var parts = dateStr.split("/");
+  var d = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
+  d.setDate(d.getDate() + days);
+  var dd = String(d.getDate()).padStart(2, "0");
+  var mm = String(d.getMonth() + 1).padStart(2, "0");
+  var yyyy = d.getFullYear();
+  return dd + "/" + mm + "/" + yyyy;
+}
+
+// Shared with CreateInvoicePage's own handleSave — the single place that
+// turns a set of line items into a saved invoice record, so anything that
+// programmatically generates a Proforma (e.g. a prepaid Full Retrieval
+// settlement's "Generate Pickup PI") produces byte-identical records to a
+// manually-created one instead of re-deriving the GST/discount/adjustment
+// math a second time.
+function buildInvoiceRecord(opts) {
+  var items = opts.items || [];
+  var discount = Number(opts.discount) || 0;
+  var adjustment = Number(opts.adjustment) || 0;
+  var subTotal = items.reduce(function(sum, row){ return sum + (Number(row.qty)||0) * (Number(row.rate)||0); }, 0);
+  var gstSubTotal = items.reduce(function(sum, row){ var base=(Number(row.qty)||0)*(Number(row.rate)||0); return sum + (row.tax === "GST" ? base : 0); }, 0);
+  var nonGstSubTotal = subTotal - gstSubTotal;
+  var taxableGstAmount = Math.max(gstSubTotal - discount, 0);
+  var taxTotal = taxableGstAmount * GST_RATE;
+  var total = nonGstSubTotal + taxableGstAmount + taxTotal + adjustment;
+
+  return {
+    id: opts.invoiceNumber,
+    date: opts.invoiceDate,
+    dueDate: opts.dueDate,
+    unit: opts.unit,
+    type: opts.invoiceType,
+    amount: total,
+    balance: opts.status === "Draft" ? 0 : total,
+    status: opts.status,
+    orderNumber: opts.orderNumber || "",
+    terms: opts.terms,
+    items: items,
+    discount: discount,
+    adjustment: adjustment,
+    subTotal: subTotal,
+    taxTotal: taxTotal,
+    customerNotes: opts.customerNotes || "",
+    termsConditions: opts.termsConditions || ""
+  };
+}
+
+var TABLE_TH = "text-left px-3 py-2 text-xs font-medium text-gray-500 uppercase";
+var TABLE_TD_INPUT = "w-full px-2 py-1.5 border border-gray-300 rounded-md text-sm";
+var TABLE_TD_INPUT_ERROR = "w-full px-2 py-1.5 border border-red-400 rounded-md text-sm";
+
+function RecurringRentalTable(props) {
+  var items = props.items, setItems = props.setItems, customer = props.customer, invoiceDate = props.invoiceDate;
+  var rowErrors = props.rowErrors || [], showErrors = props.showErrors;
+
+  function updateRow(idx, field, value) {
+    setItems(function(prev) {
+      var next = prev.slice();
+      var row = Object.assign({}, next[idx]);
+      row[field] = value;
+      if (field === "rentalAmount") { row.rate = Number(value) || 0; }
+      next[idx] = row;
+      return next;
+    });
+  }
+  function addRow() { setItems(function(prev){ return prev.concat([defaultRecurringRow(customer, invoiceDate)]); }); }
+  function removeRow(idx) { setItems(function(prev){ return prev.filter(function(_,i){ return i !== idx; }); }); }
+
+  var gst = computeGstSplit(items);
+
+  return (
+    <div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-gray-50 border-b border-gray-200">
+              <th className={TABLE_TH}>Service Description</th>
+              <th className={TABLE_TH + " w-32"}>Rental Amount (₹) <span className="text-red-500">*</span></th>
+              <th className={TABLE_TH + " w-32"}>Billing Period</th>
+              <th className={TABLE_TH + " w-32"}>Start Date</th>
+              <th className={TABLE_TH + " w-32"}>Tax</th>
+              <th className={TABLE_TH + " text-right w-32"}>Amount</th>
+              <th className="w-10"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map(function(row, idx) {
+              return (
+                <tr key={idx} className="border-b border-gray-100">
+                  <td className="px-3 py-2"><input className={TABLE_TD_INPUT} value={row.description} onChange={function(e){ updateRow(idx, "description", e.target.value); }} /></td>
+                  <td className="px-3 py-2"><input type="number" className={showErrors && rowErrors[idx] ? TABLE_TD_INPUT_ERROR : TABLE_TD_INPUT} value={row.rentalAmount} onChange={function(e){ updateRow(idx, "rentalAmount", e.target.value); }} /></td>
+                  <td className="px-3 py-2">
+                    <select className={TABLE_TD_INPUT} value={row.billingPeriod} onChange={function(e){ updateRow(idx, "billingPeriod", e.target.value); }}>
+                      <option value="Monthly">Monthly</option>
+                      <option value="Quarterly">Quarterly</option>
+                      <option value="Yearly">Yearly</option>
+                    </select>
+                  </td>
+                  <td className="px-3 py-2"><input type="date" className={TABLE_TD_INPUT} value={dmyToIso(row.startDate)} onChange={function(e){ updateRow(idx, "startDate", isoToDmy(e.target.value)); }} /></td>
+                  <td className="px-3 py-2">
+                    <select className={TABLE_TD_INPUT} value={row.tax} onChange={function(e){ updateRow(idx, "tax", e.target.value); }}>
+                      <option value="GST">GST (18%)</option>
+                      <option value="Non-GST">Non-GST</option>
+                    </select>
+                  </td>
+                  <td className="px-3 py-2 text-right font-medium text-gray-700">{formatINR(rowAmount(row))}</td>
+                  <td className="px-3 py-2 text-center">
+                    <button onClick={function(){ removeRow(idx); }} className="text-gray-400 hover:text-red-500"><Icon name="trash" className="w-4 h-4" /></button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="p-3">
+        <Button variant="secondary" size="sm" onClick={addRow}><Icon name="plus" className="w-4 h-4" /> Add New Row</Button>
+      </div>
+      <div className="mx-4 mb-4 px-3 py-2 bg-blue-50 border border-blue-100 rounded-md text-sm text-blue-800">
+        Proforma invoice will be generated for the selected billing period starting from the Start Date.
+      </div>
+      <div className="mx-4 mb-4 max-w-xs md:ml-auto border border-gray-200 rounded-md p-3">
+        <div className="flex justify-between text-sm py-1"><span className="text-gray-500">Sub Total</span><span className="text-gray-800">{formatINR(gst.subTotal)}</span></div>
+        <div className="flex justify-between text-sm py-1"><span className="text-gray-500">CGST (9%)</span><span className="text-gray-800">{formatINR(gst.cgst)}</span></div>
+        <div className="flex justify-between text-sm py-1"><span className="text-gray-500">SGST (9%)</span><span className="text-gray-800">{formatINR(gst.sgst)}</span></div>
+        <div className="flex justify-between text-sm font-semibold py-2 border-t border-gray-100 mt-1"><span className="text-blue-700">Total Amount</span><span className="text-blue-700">{formatINR(gst.total)}</span></div>
+      </div>
+    </div>
+  );
+}
+
+function ProrataRentalTable(props) {
+  var items = props.items, setItems = props.setItems, customer = props.customer, invoiceDate = props.invoiceDate;
+  var rowErrors = props.rowErrors || [], showErrors = props.showErrors;
+
+  function updateRow(idx, field, value) {
+    setItems(function(prev) {
+      var next = prev.slice();
+      var row = Object.assign({}, next[idx]);
+      row[field] = value;
+      if (field === "monthlyRental" || field === "billingStartDate") {
+        row.rate = prorataRate(field === "monthlyRental" ? value : row.monthlyRental, field === "billingStartDate" ? value : row.billingStartDate);
+      }
+      next[idx] = row;
+      return next;
+    });
+  }
+  function addRow() { setItems(function(prev){ return prev.concat([defaultProrataRow(customer, invoiceDate)]); }); }
+  function removeRow(idx) { setItems(function(prev){ return prev.filter(function(_,i){ return i !== idx; }); }); }
+
+  var gst = computeGstSplit(items);
+  var first = items[0] || {};
+  var totalDays = first.billingStartDate ? daysInMonthOf(first.billingStartDate) : 0;
+  var chargeableDays = first.billingStartDate ? chargeableDaysFrom(first.billingStartDate) : 0;
+  var dailyRent = totalDays ? (Number(first.monthlyRental) || 0) / totalDays : 0;
+
+  return (
+    <div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-gray-50 border-b border-gray-200">
+              <th className={TABLE_TH + " min-w-[14rem]"}>Service Description</th>
+              <th className={TABLE_TH + " w-32"}>Monthly Rental (₹) <span className="text-red-500">*</span></th>
+              <th className={TABLE_TH + " w-32"}>Billing Start Date</th>
+              <th className={TABLE_TH + " w-28"}>Chargeable Days</th>
+              <th className={TABLE_TH + " w-32"}>Tax</th>
+              <th className={TABLE_TH + " text-right w-32"}>Amount</th>
+              <th className="w-10"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map(function(row, idx) {
+              var rowChargeable = row.billingStartDate ? chargeableDaysFrom(row.billingStartDate) : 0;
+              return (
+                <tr key={idx} className="border-b border-gray-100">
+                  <td className="px-3 py-2"><input className={TABLE_TD_INPUT} value={row.description} onChange={function(e){ updateRow(idx, "description", e.target.value); }} /></td>
+                  <td className="px-3 py-2"><input type="number" className={showErrors && rowErrors[idx] ? TABLE_TD_INPUT_ERROR : TABLE_TD_INPUT} value={row.monthlyRental} onChange={function(e){ updateRow(idx, "monthlyRental", e.target.value); }} /></td>
+                  <td className="px-3 py-2"><input type="date" className={TABLE_TD_INPUT} value={dmyToIso(row.billingStartDate)} onChange={function(e){ updateRow(idx, "billingStartDate", isoToDmy(e.target.value)); }} /></td>
+                  <td className="px-3 py-2 text-gray-500">{rowChargeable} (Auto)</td>
+                  <td className="px-3 py-2">
+                    <select className={TABLE_TD_INPUT} value={row.tax} onChange={function(e){ updateRow(idx, "tax", e.target.value); }}>
+                      <option value="GST">GST (18%)</option>
+                      <option value="Non-GST">Non-GST</option>
+                    </select>
+                  </td>
+                  <td className="px-3 py-2 text-right font-medium text-gray-700">{formatINR(rowAmount(row))}</td>
+                  <td className="px-3 py-2 text-center">
+                    <button onClick={function(){ removeRow(idx); }} className="text-gray-400 hover:text-red-500"><Icon name="trash" className="w-4 h-4" /></button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="p-3">
+        <Button variant="secondary" size="sm" onClick={addRow}><Icon name="plus" className="w-4 h-4" /> Add New Row</Button>
+      </div>
+      <div className="mx-4 mb-4 border border-green-200 bg-green-50 rounded-md p-3 text-sm">
+        <p className="font-semibold text-green-700 mb-2">Prorata Calculation (Auto)</p>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-1">
+          <div className="flex justify-between"><span className="text-gray-600">Total Days in Month</span><span className="text-gray-800">{totalDays} Days</span></div>
+          <div className="flex justify-between"><span className="text-gray-600">Prorata Amount</span><span className="text-gray-800">{formatINR(gst.subTotal)}</span></div>
+          <div className="flex justify-between"><span className="text-gray-600">Daily Rent</span><span className="text-gray-800">{formatINR(dailyRent)} ({formatINR(first.monthlyRental)} / {totalDays})</span></div>
+          <div className="flex justify-between"><span className="text-gray-600">CGST (9%)</span><span className="text-gray-800">{formatINR(gst.cgst)}</span></div>
+          <div className="flex justify-between"><span className="text-gray-600">Remaining Chargeable Days</span><span className="text-gray-800">{chargeableDays} Days</span></div>
+          <div className="flex justify-between"><span className="text-gray-600">SGST (9%)</span><span className="text-gray-800">{formatINR(gst.sgst)}</span></div>
+        </div>
+        <div className="flex justify-between text-base font-semibold pt-2 mt-2 border-t border-green-200">
+          <span className="text-green-700">Total Amount</span><span className="text-green-700">{formatINR(gst.total)}</span>
+        </div>
+      </div>
+      <div className="mx-4 mb-4 px-3 py-2 bg-gray-50 border border-gray-200 rounded-md text-sm text-gray-600">
+        Billing End Date is considered as the last day of the current month (Auto).
+      </div>
+    </div>
+  );
+}
+
+function LateFeeTable(props) {
+  var items = props.items, setItems = props.setItems, invoices = props.invoices || [];
+  var rowErrors = props.rowErrors || [], showErrors = props.showErrors;
+
+  function updateRow(idx, field, value) {
+    setItems(function(prev) {
+      var next = prev.slice();
+      var row = Object.assign({}, next[idx]);
+      row[field] = value;
+      if (field === "invoiceRef") {
+        var ref = invoices.filter(function(i){ return i.id === value; })[0];
+        row.dueDate = ref ? ref.dueDate : "";
+        row.daysDelayed = ref ? diffDaysFromToday(ref.dueDate, "16/07/2026") : 0;
+        row.rate = lateFeeRate(row.feeType, row.feeValue, ref);
+      }
+      if (field === "feeType" || field === "feeValue") {
+        var ref2 = invoices.filter(function(i){ return i.id === row.invoiceRef; })[0];
+        row.rate = lateFeeRate(field === "feeType" ? value : row.feeType, field === "feeValue" ? value : row.feeValue, ref2);
+      }
+      next[idx] = row;
+      return next;
+    });
+  }
+  function addRow() { setItems(function(prev){ return prev.concat([defaultLateFeeRow(invoices)]); }); }
+  function removeRow(idx) { setItems(function(prev){ return prev.filter(function(_,i){ return i !== idx; }); }); }
+
+  var gst = computeGstSplit(items);
+
+  return (
+    <div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-gray-50 border-b border-gray-200">
+              <th className={TABLE_TH + " w-32"}>Proforma Reference</th>
+              <th className={TABLE_TH + " w-24"}>Due Date</th>
+              <th className={TABLE_TH + " w-24"}>Days Delayed</th>
+              <th className={TABLE_TH + " w-32"}>Late Fee Type</th>
+              <th className={TABLE_TH + " w-24"}>Fee Value <span className="text-red-500">*</span></th>
+              <th className={TABLE_TH}>Description</th>
+              <th className={TABLE_TH + " w-32"}>Tax</th>
+              <th className={TABLE_TH + " text-right w-32"}>Amount</th>
+              <th className="w-10"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map(function(row, idx) {
+              return (
+                <tr key={idx} className="border-b border-gray-100">
+                  <td className="px-3 py-2">
+                    <select className={TABLE_TD_INPUT} value={row.invoiceRef} onChange={function(e){ updateRow(idx, "invoiceRef", e.target.value); }}>
+                      {invoices.map(function(inv,i){ return <option key={i} value={inv.id}>{inv.id}</option>; })}
+                    </select>
+                  </td>
+                  <td className="px-3 py-2 text-gray-500">{row.dueDate || "—"}</td>
+                  <td className="px-3 py-2 text-gray-500">{row.daysDelayed} Days</td>
+                  <td className="px-3 py-2">
+                    <select className={TABLE_TD_INPUT} value={row.feeType} onChange={function(e){ updateRow(idx, "feeType", e.target.value); }}>
+                      <option value="Fixed Amount">Fixed Amount</option>
+                      <option value="Percentage">Percentage</option>
+                    </select>
+                  </td>
+                  <td className="px-3 py-2"><input type="number" className={showErrors && rowErrors[idx] ? TABLE_TD_INPUT_ERROR : TABLE_TD_INPUT} value={row.feeValue} onChange={function(e){ updateRow(idx, "feeValue", e.target.value); }} /></td>
+                  <td className="px-3 py-2"><input className={TABLE_TD_INPUT} value={row.description} onChange={function(e){ updateRow(idx, "description", e.target.value); }} /></td>
+                  <td className="px-3 py-2">
+                    <select className={TABLE_TD_INPUT} value={row.tax} onChange={function(e){ updateRow(idx, "tax", e.target.value); }}>
+                      <option value="GST">GST (18%)</option>
+                      <option value="Non-GST">Non-GST</option>
+                    </select>
+                  </td>
+                  <td className="px-3 py-2 text-right font-medium text-gray-700">{formatINR(rowAmount(row))}</td>
+                  <td className="px-3 py-2 text-center">
+                    <button onClick={function(){ removeRow(idx); }} className="text-gray-400 hover:text-red-500"><Icon name="trash" className="w-4 h-4" /></button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="p-3">
+        <Button variant="secondary" size="sm" onClick={addRow}><Icon name="plus" className="w-4 h-4" /> Add New Row</Button>
+      </div>
+      <div className="mx-4 mb-4 px-3 py-2 bg-orange-50 border border-orange-100 rounded-md text-sm text-orange-800">
+        Days Delayed is calculated based on Due Date and Payment Date.
+      </div>
+      <div className="mx-4 mb-4 max-w-xs md:ml-auto border border-orange-200 rounded-md p-3">
+        <div className="flex justify-between text-sm py-1"><span className="text-gray-500">Late Fee (Base Amount)</span><span className="text-gray-800">{formatINR(gst.subTotal)}</span></div>
+        <div className="flex justify-between text-sm py-1"><span className="text-gray-500">CGST (9%)</span><span className="text-gray-800">{formatINR(gst.cgst)}</span></div>
+        <div className="flex justify-between text-sm py-1"><span className="text-gray-500">SGST (9%)</span><span className="text-gray-800">{formatINR(gst.sgst)}</span></div>
+        <div className="flex justify-between text-sm font-semibold py-2 border-t border-gray-100 mt-1"><span className="text-orange-700">Total Amount</span><span className="text-orange-700">{formatINR(gst.total)}</span></div>
+      </div>
+    </div>
+  );
+}
+
+function PickupChargesTable(props) {
+  var items = props.items, setItems = props.setItems;
+  var rowErrors = props.rowErrors || [], showErrors = props.showErrors;
+  var topChargeTypeState = React.useState(CHARGE_TYPES[0]);
+  var topChargeType = topChargeTypeState[0], setTopChargeType = topChargeTypeState[1];
+
+  function updateRow(idx, field, value) {
+    setItems(function(prev) {
+      var next = prev.slice();
+      var row = Object.assign({}, next[idx]);
+      row[field] = value;
+      next[idx] = row;
+      return next;
+    });
+  }
+  function addRow() { setItems(function(prev){ return prev.concat([defaultPickupRow(topChargeType)]); }); }
+  function removeRow(idx) { setItems(function(prev){ return prev.filter(function(_,i){ return i !== idx; }); }); }
+
+  var gst = computeGstSplit(items);
+
+  return (
+    <div>
+      <div className="px-4 pt-4 flex items-center gap-3">
+        <label className="text-xs text-gray-500">Charge Type</label>
+        <select className="px-2 py-1.5 border border-gray-300 rounded-md text-sm" value={topChargeType} onChange={function(e){ setTopChargeType(e.target.value); }}>
+          {CHARGE_TYPES.map(function(t,i){ return <option key={i} value={t}>{t}</option>; })}
+        </select>
+      </div>
+      <div className="overflow-x-auto mt-2">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-gray-50 border-b border-gray-200">
+              <th className={TABLE_TH + " w-36"}>Charge Type</th>
+              <th className={TABLE_TH}>Description</th>
+              <th className={TABLE_TH + " w-20"}>Qty</th>
+              <th className={TABLE_TH + " w-28"}>Unit</th>
+              <th className={TABLE_TH + " w-28"}>Unit Price (₹) <span className="text-red-500">*</span></th>
+              <th className={TABLE_TH + " w-32"}>Tax</th>
+              <th className={TABLE_TH + " text-right w-32"}>Amount</th>
+              <th className="w-10"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map(function(row, idx) {
+              return (
+                <tr key={idx} className="border-b border-gray-100">
+                  <td className="px-3 py-2">
+                    <select className={TABLE_TD_INPUT} value={row.chargeType} onChange={function(e){ updateRow(idx, "chargeType", e.target.value); }}>
+                      {CHARGE_TYPES.map(function(t,i){ return <option key={i} value={t}>{t}</option>; })}
+                    </select>
+                  </td>
+                  <td className="px-3 py-2"><input className={TABLE_TD_INPUT} value={row.description} onChange={function(e){ updateRow(idx, "description", e.target.value); }} /></td>
+                  <td className="px-3 py-2"><input type="number" className={TABLE_TD_INPUT} value={row.qty} onChange={function(e){ updateRow(idx, "qty", e.target.value); }} /></td>
+                  <td className="px-3 py-2">
+                    <select className={TABLE_TD_INPUT} value={row.unit} onChange={function(e){ updateRow(idx, "unit", e.target.value); }}>
+                      {UNIT_OPTIONS.map(function(u,i){ return <option key={i} value={u}>{u}</option>; })}
+                    </select>
+                  </td>
+                  <td className="px-3 py-2"><input type="number" className={showErrors && rowErrors[idx] ? TABLE_TD_INPUT_ERROR : TABLE_TD_INPUT} value={row.rate} onChange={function(e){ updateRow(idx, "rate", e.target.value); }} /></td>
+                  <td className="px-3 py-2">
+                    <select className={TABLE_TD_INPUT} value={row.tax} onChange={function(e){ updateRow(idx, "tax", e.target.value); }}>
+                      <option value="GST">GST (18%)</option>
+                      <option value="Non-GST">Non-GST</option>
+                    </select>
+                  </td>
+                  <td className="px-3 py-2 text-right font-medium text-gray-700">{formatINR(rowAmount(row))}</td>
+                  <td className="px-3 py-2 text-center">
+                    <button onClick={function(){ removeRow(idx); }} className="text-gray-400 hover:text-red-500"><Icon name="trash" className="w-4 h-4" /></button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="p-3">
+        <Button variant="secondary" size="sm" onClick={addRow}><Icon name="plus" className="w-4 h-4" /> Add New Row</Button>
+      </div>
+      <div className="mx-4 mb-4 max-w-xs md:ml-auto border border-gray-200 rounded-md p-3">
+        <div className="flex justify-between text-sm py-1"><span className="text-gray-500">Sub Total</span><span className="text-gray-800">{formatINR(gst.subTotal)}</span></div>
+        <div className="flex justify-between text-sm py-1"><span className="text-gray-500">CGST (9%)</span><span className="text-gray-800">{formatINR(gst.cgst)}</span></div>
+        <div className="flex justify-between text-sm py-1"><span className="text-gray-500">SGST (9%)</span><span className="text-gray-800">{formatINR(gst.sgst)}</span></div>
+        <div className="flex justify-between text-sm font-semibold py-2 border-t border-gray-100 mt-1"><span className="text-gray-900">Total Amount</span><span className="text-gray-900">{formatINR(gst.total)}</span></div>
+      </div>
+    </div>
+  );
+}
+
+function CreateInvoicePage(props) {
+  var customer = props.customer;
+  var invoices = props.invoices;
+  var onSave = props.onSave;
+  var onUpdate = props.onUpdate;
+  var onCancel = props.onCancel;
+  var editingInvoice = props.editingInvoice || null;
+  var isEditing = !!editingInvoice;
+
+  var DEFAULT_NOTES = "Thank you for your business.";
+  var DEFAULT_TERMS_TEXT = "Rent is due within the terms specified above. Late payments may attract additional charges.";
+
+  var todayStr = todayDMY();
+  var invoiceType = editingInvoice ? editingInvoice.type : (props.initialInvoiceType || INVOICE_TYPES[0]);
+  var invoiceNumberState = React.useState(editingInvoice ? editingInvoice.id : PaymentStore.genInvoiceId(todayStr));
+  var invoiceNumber = invoiceNumberState[0], setInvoiceNumber = invoiceNumberState[1];
+  var orderNumberState = React.useState(editingInvoice ? (editingInvoice.orderNumber || "") : "");
+  var orderNumber = orderNumberState[0], setOrderNumber = orderNumberState[1];
+  var invoiceDateState = React.useState(editingInvoice ? editingInvoice.date : todayStr);
+  var invoiceDate = invoiceDateState[0], setInvoiceDate = invoiceDateState[1];
+  var termsState = React.useState(editingInvoice ? editingInvoice.terms : "Due on Receipt");
+  var terms = termsState[0], setTerms = termsState[1];
+  var dueDateState = React.useState(editingInvoice ? editingInvoice.dueDate : todayStr);
+  var dueDate = dueDateState[0], setDueDate = dueDateState[1];
+  var itemsState = React.useState(editingInvoice ? editingInvoice.items.map(function(row){ return Object.assign({}, row); }) : [defaultRowForType(invoiceType, customer, invoices, todayStr)]);
+  var items = itemsState[0], setItems = itemsState[1];
+  var discountState = React.useState(editingInvoice ? (editingInvoice.discount || 0) : 0);
+  var discount = discountState[0], setDiscount = discountState[1];
+  var adjustmentState = React.useState(editingInvoice ? (editingInvoice.adjustment || 0) : 0);
+  var adjustment = adjustmentState[0], setAdjustment = adjustmentState[1];
+  var notesState = React.useState(editingInvoice ? (editingInvoice.customerNotes || DEFAULT_NOTES) : DEFAULT_NOTES);
+  var customerNotes = notesState[0], setCustomerNotes = notesState[1];
+  var termsCState = React.useState(editingInvoice ? (editingInvoice.termsConditions || DEFAULT_TERMS_TEXT) : DEFAULT_TERMS_TEXT);
+  var termsConditions = termsCState[0], setTermsConditions = termsCState[1];
+  var submitAttemptedState = React.useState(false);
+  var submitAttempted = submitAttemptedState[0], setSubmitAttempted = submitAttemptedState[1];
+
+  function handleTermsChange(value) {
+    setTerms(value);
+    setDueDate(addDaysToDMY(invoiceDate, termsToDays(value)));
+  }
+
+  var ROW_FIELD_BY_TYPE = {
+    "Recurring Rental": { field: "rentalAmount", label: "Rental Amount" },
+    "Pro-rata Rental": { field: "monthlyRental", label: "Monthly Rental" },
+    "Late Fee": { field: "feeValue", label: "Fee Value" },
+    "Pickup & Other Charges": { field: "rate", label: "Unit Price" }
+  };
+  var rowRule = ROW_FIELD_BY_TYPE[invoiceType];
+  var invoiceNumberMissing = !invoiceNumber.trim();
+  var invoiceDateMissing = !invoiceDate;
+  // Work Order ID is only mandatory for these two invoice types — all others
+  // (Recurring Rental, Late Fee) keep it optional.
+  var workOrderIdRequired = invoiceType === "Pro-rata Rental" || invoiceType === "Pickup & Other Charges";
+  var orderNumberMissing = workOrderIdRequired && !orderNumber.trim();
+  var rowErrors = items.map(function(row){ return !(Number(row[rowRule.field]) > 0); });
+  var anyRowError = rowErrors.some(function(e){ return e; });
+  var formHasErrors = invoiceNumberMissing || invoiceDateMissing || orderNumberMissing || anyRowError;
+
+  var subTotal = items.reduce(function(sum, row){ return sum + (Number(row.qty)||0) * (Number(row.rate)||0); }, 0);
+  var gstSubTotal = items.reduce(function(sum, row){ var base=(Number(row.qty)||0)*(Number(row.rate)||0); return sum + (row.tax === "GST" ? base : 0); }, 0);
+  var nonGstSubTotal = subTotal - gstSubTotal;
+  var taxableGstAmount = Math.max(gstSubTotal - (Number(discount)||0), 0);
+  var taxTotal = taxableGstAmount * GST_RATE;
+  var total = nonGstSubTotal + taxableGstAmount + taxTotal + (Number(adjustment)||0);
+
+  function handleSave(status) {
+    if (formHasErrors) {
+      setSubmitAttempted(true);
+      return;
+    }
+    var record = buildInvoiceRecord({
+      invoiceNumber: invoiceNumber,
+      invoiceDate: invoiceDate,
+      dueDate: dueDate,
+      unit: customer.unitNumber.replace("Unit ", ""),
+      invoiceType: invoiceType,
+      status: status,
+      orderNumber: orderNumber,
+      terms: terms,
+      items: items,
+      discount: discount,
+      adjustment: adjustment,
+      customerNotes: customerNotes,
+      termsConditions: termsConditions
+    });
+    if (isEditing) {
+      onUpdate(record);
+    } else {
+      onSave(record);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-gray-800">{isEditing ? "Edit Proforma" : "New Proforma"}</h2>
+        <Button variant="ghost" size="sm" onClick={onCancel}><Icon name="x" className="w-4 h-4" /> Cancel</Button>
+      </div>
+      {submitAttempted && formHasErrors && (
+        <div className="px-4 py-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700">
+          <p className="font-semibold mb-1">Please fix the following before saving:</p>
+          <ul className="list-disc list-inside space-y-0.5">
+            {invoiceNumberMissing && <li>Proforma Number is required.</li>}
+            {invoiceDateMissing && <li>Proforma Date is required.</li>}
+            {orderNumberMissing && <li>Work Order ID is required for {invoiceType}.</li>}
+            {anyRowError && <li>{rowRule.label} is required for every row in the Services Table.</li>}
+          </ul>
+        </div>
+      )}
+      <Card>
+        <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="text-xs text-gray-500">Customer Name</label>
+            <div className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 text-sm text-gray-700">
+              {customer.name} <span className="text-gray-400">({customer.id})</span>
+            </div>
+          </div>
+          <div>
+            <label className="text-xs text-gray-500">Proforma No. {!isEditing && <span className="text-red-500">*</span>}</label>
+            {isEditing ? (
+              <div className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 text-sm text-gray-700">{invoiceNumber}</div>
+            ) : (
+              <div>
+                <input className={"mt-1 w-full px-3 py-2 border rounded-md text-sm " + (submitAttempted && invoiceNumberMissing ? "border-red-400" : "border-gray-300")} value={invoiceNumber} onChange={function(e){ setInvoiceNumber(e.target.value); }} />
+                {submitAttempted && invoiceNumberMissing && <p className="text-xs text-red-600 mt-1">Proforma Number is required.</p>}
+              </div>
+            )}
+          </div>
+          <div>
+            <label className="text-xs text-gray-500">Work Order ID {workOrderIdRequired && <span className="text-red-500">*</span>}</label>
+            <input className={"mt-1 w-full px-3 py-2 border rounded-md text-sm " + (submitAttempted && orderNumberMissing ? "border-red-400" : "border-gray-300")} value={orderNumber} onChange={function(e){ setOrderNumber(e.target.value); }} placeholder={workOrderIdRequired ? "Required for this invoice type" : "Optional"} />
+            {submitAttempted && orderNumberMissing && <p className="text-xs text-red-600 mt-1">Work Order ID is required for {invoiceType}.</p>}
+          </div>
+          <div>
+            <label className="text-xs text-gray-500">Proforma Date <span className="text-red-500">*</span></label>
+            <input type="date" className={"mt-1 w-full px-3 py-2 border rounded-md text-sm " + (submitAttempted && invoiceDateMissing ? "border-red-400" : "border-gray-300")} value={dmyToIso(invoiceDate)} onChange={function(e){ setInvoiceDate(isoToDmy(e.target.value)); }} />
+            {submitAttempted && invoiceDateMissing && <p className="text-xs text-red-600 mt-1">Proforma Date is required.</p>}
+          </div>
+          <div>
+            <label className="text-xs text-gray-500">Terms</label>
+            <select className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md text-sm" value={terms} onChange={function(e){ handleTermsChange(e.target.value); }}>
+              {TERMS_OPTIONS.map(function(t,i){ return <option key={i} value={t}>{t}</option>; })}
+            </select>
+          </div>
+          <div>
+            <label className="text-xs text-gray-500">Due Date</label>
+            <input className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md text-sm" value={dueDate} onChange={function(e){ setDueDate(e.target.value); }} />
+          </div>
+        </div>
+      </Card>
+
+      <Card>
+        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+          <h3 className="text-sm font-semibold text-gray-800">Services Table</h3>
+        </div>
+        {invoiceType === "Recurring Rental" && <RecurringRentalTable items={items} setItems={setItems} customer={customer} invoiceDate={invoiceDate} rowErrors={rowErrors} showErrors={submitAttempted} />}
+        {invoiceType === "Pro-rata Rental" && <ProrataRentalTable items={items} setItems={setItems} customer={customer} invoiceDate={invoiceDate} rowErrors={rowErrors} showErrors={submitAttempted} />}
+        {invoiceType === "Late Fee" && <LateFeeTable items={items} setItems={setItems} invoices={invoices} rowErrors={rowErrors} showErrors={submitAttempted} />}
+        {invoiceType === "Pickup & Other Charges" && <PickupChargesTable items={items} setItems={setItems} rowErrors={rowErrors} showErrors={submitAttempted} />}
+      </Card>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Card>
+          <SectionHeader title="Customer Notes" />
+          <div className="p-4">
+            <textarea className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm" rows="3" value={customerNotes} onChange={function(e){ setCustomerNotes(e.target.value); }} />
+          </div>
+        </Card>
+        <Card>
+          <div className="p-4">
+            <div className="flex justify-between text-sm py-1">
+              <span className="text-gray-500">Sub Total</span>
+              <span className="text-gray-800">{formatINR(subTotal)}</span>
+            </div>
+            <div className="flex justify-between items-center text-sm py-1">
+              <span className="text-gray-500">Discount</span>
+              <input type="number" className="w-24 px-2 py-1 border border-gray-300 rounded-md text-sm text-right" value={discount} onChange={function(e){ setDiscount(e.target.value); }} />
+            </div>
+            <div className="flex justify-between text-sm py-1">
+              <span className="text-gray-500">Tax (GST)</span>
+              <span className="text-gray-800">{formatINR(taxTotal)}</span>
+            </div>
+            <div className="flex justify-between items-center text-sm py-1">
+              <span className="text-gray-500">Adjustment</span>
+              <input type="number" className="w-24 px-2 py-1 border border-gray-300 rounded-md text-sm text-right" value={adjustment} onChange={function(e){ setAdjustment(e.target.value); }} />
+            </div>
+            <div className="flex justify-between text-base font-semibold py-2 border-t border-gray-100 mt-1">
+              <span className="text-gray-800">Total Taxable Amount</span>
+              <span className="text-gray-900">{formatINR(total)}</span>
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      <Card>
+        <SectionHeader title="Terms & Conditions" />
+        <div className="p-4">
+          <textarea className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm" rows="2" value={termsConditions} onChange={function(e){ setTermsConditions(e.target.value); }} />
+        </div>
+      </Card>
+
+      <div className="flex items-center gap-2 pb-4">
+        <Button variant="secondary" onClick={function(){ handleSave("Draft"); }}>{isEditing ? "Save Changes" : "Save as Draft"}</Button>
+        <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+      </div>
+    </div>
+  );
+}
+
+function dmyToIso(dmy) {
+  var p = (dmy || "").split("/");
+  return p.length === 3 ? (p[2] + "-" + p[1] + "-" + p[0]) : "";
+}
+function isoToDmy(iso) {
+  var p = (iso || "").split("-");
+  return p.length === 3 ? (p[2] + "/" + p[1] + "/" + p[0]) : "";
+}
+
+var RECORD_PAYMENT_ELIGIBLE_STATUSES = ["Sent", "Overdue", "Partially Paid"];
+var PAYMENT_MODE_OPTIONS = ["Cash", "UPI", "Bank Transfer", "Payment Link"];
+var RECEIPT_EXTENSIONS = ["pdf", "jpg", "jpeg", "png"];
+var MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
+
+function recordPaymentInputCls(hasError) {
+  return "mt-1 w-full px-3 py-2 border rounded-md text-sm " + (hasError ? "border-red-400" : "border-gray-300");
+}
+
+// FIFO order: oldest Proforma Date first, then Proforma Number ascending as
+// a tiebreaker. This is both the allocation priority and the table's
+// display order, so it's visually obvious why a given invoice got paid.
+function compareFifoOrder(a, b) {
+  var da = parseDMY(a.date).getTime(), db = parseDMY(b.date).getTime();
+  if (da !== db) return da - db;
+  return a.id < b.id ? -1 : (a.id > b.id ? 1 : 0);
+}
+
+// Walks the FIFO-ordered invoice list once, handing each one either its
+// manual override (if the user typed a number into it) or as much of the
+// running `remaining` pool as it can absorb (up to its own balance) — in
+// order. A manual override on one row therefore automatically cascades
+// forward: money it doesn't use flows to the next invoice in the list, and
+// money it needs beyond what auto-fill would have given it is taken from
+// what later invoices would otherwise have received. Excluded invoices are
+// skipped entirely — the pool passes straight over them to the next one.
+function computeFifoAllocations(sortedInvoices, amountReceivedNum, excludedIds, manualAmounts) {
+  var remaining = Math.round((Number(amountReceivedNum) || 0) * 100) / 100;
+  var allocations = {};
+  sortedInvoices.forEach(function(inv){
+    if (excludedIds.indexOf(inv.id) !== -1) {
+      allocations[inv.id] = 0;
+      return;
+    }
+    var cap = Math.round((Number(inv.balance) || 0) * 100) / 100;
+    var amt;
+    if (Object.prototype.hasOwnProperty.call(manualAmounts, inv.id)) {
+      var typed = Number(manualAmounts[inv.id]);
+      if (isNaN(typed) || typed < 0) typed = 0;
+      amt = Math.min(typed, cap, Math.max(remaining, 0));
+    } else {
+      amt = Math.min(Math.max(remaining, 0), cap);
+    }
+    amt = Math.round(amt * 100) / 100;
+    allocations[inv.id] = amt;
+    remaining = Math.round((remaining - amt) * 100) / 100;
+  });
+  return { allocations: allocations, remaining: remaining };
+}
+
+function RecordPaymentPage(props) {
+  var customer = props.customer, invoices = props.invoices, onSave = props.onSave, onCancel = props.onCancel;
+  var eligibleInvoices = invoices
+    .filter(function(i){ return RECORD_PAYMENT_ELIGIBLE_STATUSES.indexOf(i.status) !== -1 && (Number(i.balance) || 0) > 0; })
+    .sort(compareFifoOrder);
+  var availableCredit = Math.max(0, Number(customer.unusedCredits) || 0);
+
+  var todayStr = todayDMY();
+  var amountReceivedState = React.useState(""), amountReceived = amountReceivedState[0], setAmountReceived = amountReceivedState[1];
+  var paymentDateState = React.useState(todayStr), paymentDate = paymentDateState[0], setPaymentDate = paymentDateState[1];
+  var paymentModeState = React.useState(""), paymentMode = paymentModeState[0], setPaymentMode = paymentModeState[1];
+  var referenceNumberState = React.useState(""), referenceNumber = referenceNumberState[0], setReferenceNumber = referenceNumberState[1];
+  var receiptFileState = React.useState(null), receiptFile = receiptFileState[0], setReceiptFile = receiptFileState[1];
+  var notesState = React.useState(""), notes = notesState[0], setNotes = notesState[1];
+  var applyCreditState = React.useState(true), applyCredit = applyCreditState[0], setApplyCredit = applyCreditState[1];
+  // An invoice participates in FIFO auto-allocation unless it's in
+  // excludedIds (unchecked by the user). manualAmounts holds explicit
+  // per-invoice overrides the user typed in; anything not in there is
+  // auto-filled from the FIFO pool. Both are keyed by Proforma No.
+  var excludedIdsState = React.useState([]), excludedIds = excludedIdsState[0], setExcludedIds = excludedIdsState[1];
+  var manualAmountsState = React.useState({}), manualAmounts = manualAmountsState[0], setManualAmounts = manualAmountsState[1];
+  var submitAttemptedState = React.useState(false), submitAttempted = submitAttemptedState[0], setSubmitAttempted = submitAttemptedState[1];
+  var excessInfoState = React.useState(null), excessInfo = excessInfoState[0], setExcessInfo = excessInfoState[1];
+  var submittingState = React.useState(false), submitting = submittingState[0], setSubmitting = submittingState[1];
+
+  function toggleOne(id, checked) {
+    setExcludedIds(function(prev){
+      return checked ? prev.filter(function(x){ return x !== id; }) : prev.concat([id]);
+    });
+    // Re-entering or leaving the FIFO queue always starts fresh, rather than
+    // reapplying a stale manual amount from before the toggle.
+    setManualAmounts(function(prev){
+      if (!Object.prototype.hasOwnProperty.call(prev, id)) return prev;
+      var next = Object.assign({}, prev);
+      delete next[id];
+      return next;
+    });
+  }
+
+  function toggleAll(checked) {
+    setExcludedIds(checked ? [] : eligibleInvoices.map(function(i){ return i.id; }));
+    setManualAmounts({});
+  }
+
+  function setAllocation(id, value) {
+    setManualAmounts(function(prev){
+      var next = Object.assign({}, prev);
+      next[id] = value;
+      return next;
+    });
+  }
+
+  // Resets included invoices back to pure FIFO auto-fill (clearing any
+  // manual overrides on them), which maximizes each one in oldest-first
+  // order — effectively "give everyone their full due, in turn."
+  function applyFullAmount() {
+    setManualAmounts(function(prev){
+      var next = Object.assign({}, prev);
+      eligibleInvoices.forEach(function(inv){
+        if (excludedIds.indexOf(inv.id) === -1) delete next[inv.id];
+      });
+      return next;
+    });
+  }
+
+  var amountReceivedNum = Number(amountReceived) || 0;
+
+  // Credit is applied maximally, up to what's actually owed by the invoices
+  // currently in the FIFO queue — never more than needed, and never more
+  // than what's available. It's consumed before cash, per invoice, inside
+  // computeFifoAllocations by simply being folded into the same pool.
+  var totalOutstandingIncluded = eligibleInvoices.reduce(function(sum, inv){
+    return excludedIds.indexOf(inv.id) === -1 ? sum + (Number(inv.balance) || 0) : sum;
+  }, 0);
+  var creditToApply = (applyCredit && availableCredit > 0)
+    ? Math.round(Math.min(availableCredit, totalOutstandingIncluded) * 100) / 100
+    : 0;
+  var remainingAvailableCredit = Math.round((availableCredit - creditToApply) * 100) / 100;
+
+  var combinedPool = Math.round((amountReceivedNum + creditToApply) * 100) / 100;
+  var fifo = computeFifoAllocations(eligibleInvoices, combinedPool, excludedIds, manualAmounts);
+  var allocations = fifo.allocations;
+  var totalAllocated = Math.round((combinedPool - fifo.remaining) * 100) / 100;
+  var remainingBalance = fifo.remaining;
+  var previewExcess = remainingBalance > 0 ? remainingBalance : 0;
+
+  // Amount Received is only optional when credit alone is funding something
+  // — if credit is off or the customer has none, it's required as before.
+  var amountMissing = !(amountReceivedNum > 0 || creditToApply > 0);
+  var dateMissing = !paymentDate;
+  var modeMissing = !paymentMode;
+  var receiptMissing = !receiptFile;
+  var noAllocation = totalAllocated <= 0;
+  var formHasErrors = amountMissing || dateMissing || modeMissing || receiptMissing || noAllocation;
+
+  function validateReceipt(file) {
+    if (!file) return "Please attach the payment receipt.";
+    var ext = (file.name.split(".").pop() || "").toLowerCase();
+    if (RECEIPT_EXTENSIONS.indexOf(ext) === -1) return "Only PDF, JPG, JPEG, or PNG files are allowed.";
+    if (file.size > MAX_RECEIPT_BYTES) return "File size must not exceed 10 MB.";
+    return "";
+  }
+
+  function handleFileChange(e) {
+    setReceiptFile(e.target.files && e.target.files[0] ? e.target.files[0] : null);
+  }
+
+  function performSave(extraCreditAmount) {
+    setSubmitting(true);
+    var reader = new FileReader();
+    reader.onload = function() {
+      var allocationList = eligibleInvoices
+        .map(function(inv){ return { proformaId: inv.id, amount: allocations[inv.id] || 0 }; })
+        .filter(function(a){ return a.amount > 0; });
+      var paymentDetails = {
+        paymentDate: paymentDate,
+        paymentMode: paymentMode,
+        referenceNumber: referenceNumber.trim(),
+        receiptFile: { name: receiptFile.name, type: receiptFile.type, size: receiptFile.size, dataUrl: reader.result },
+        notes: notes.trim(),
+        recordedBy: "Finance Team"
+      };
+      onSave(allocationList, paymentDetails, extraCreditAmount || 0, creditToApply);
+    };
+    reader.onerror = function() {
+      setSubmitting(false);
+    };
+    reader.readAsDataURL(receiptFile);
+  }
+
+  function handleSubmit() {
+    var receiptErr = validateReceipt(receiptFile);
+    if (formHasErrors || receiptErr) {
+      setSubmitAttempted(true);
+      return;
+    }
+    if (remainingBalance > 0) {
+      setExcessInfo({ amount: remainingBalance });
+      return;
+    }
+    performSave(0);
+  }
+
+  function handleConfirmCredit() {
+    var amt = excessInfo ? excessInfo.amount : 0;
+    setExcessInfo(null);
+    performSave(amt);
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-gray-800">Record Payment</h2>
+        <Button variant="ghost" size="sm" onClick={onCancel}><Icon name="x" className="w-4 h-4" /> Cancel</Button>
+      </div>
+
+      {submitAttempted && formHasErrors && (
+        <div className="px-4 py-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700">
+          <p className="font-semibold mb-1">Please fix the following before saving:</p>
+          <ul className="list-disc list-inside space-y-0.5">
+            {amountMissing && <li>Amount Received is required.</li>}
+            {dateMissing && <li>Payment Date is required.</li>}
+            {modeMissing && <li>Payment Mode is required.</li>}
+            {receiptMissing && <li>Payment receipt is required.</li>}
+            {!receiptMissing && noAllocation && <li>Select at least one invoice and allocate an amount.</li>}
+          </ul>
+        </div>
+      )}
+
+      <Card>
+        <SectionHeader title="Payment Details" />
+        <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="text-xs text-gray-500">Amount Received <span className="text-red-500">*</span></label>
+            <input type="number" className={recordPaymentInputCls(submitAttempted && amountMissing)} value={amountReceived} onChange={function(e){ setAmountReceived(e.target.value); }} />
+            {submitAttempted && amountMissing && <p className="text-xs text-red-600 mt-1">Amount Received is required.</p>}
+          </div>
+          <div>
+            <label className="text-xs text-gray-500">Payment Date <span className="text-red-500">*</span></label>
+            <input type="date" className={recordPaymentInputCls(submitAttempted && dateMissing)} value={dmyToIso(paymentDate)} onChange={function(e){ setPaymentDate(isoToDmy(e.target.value)); }} />
+            {submitAttempted && dateMissing && <p className="text-xs text-red-600 mt-1">Payment Date is required.</p>}
+          </div>
+          <div>
+            <label className="text-xs text-gray-500">Payment Mode <span className="text-red-500">*</span></label>
+            <select className={recordPaymentInputCls(submitAttempted && modeMissing)} value={paymentMode} onChange={function(e){ setPaymentMode(e.target.value); }}>
+              <option value="">Select payment mode...</option>
+              {PAYMENT_MODE_OPTIONS.map(function(m,i){ return <option key={i} value={m}>{m}</option>; })}
+            </select>
+            {submitAttempted && modeMissing && <p className="text-xs text-red-600 mt-1">Payment Mode is required.</p>}
+          </div>
+          <div>
+            <label className="text-xs text-gray-500">Reference Number / Transaction ID</label>
+            <input className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md text-sm" value={referenceNumber} onChange={function(e){ setReferenceNumber(e.target.value); }} placeholder="Optional" />
+          </div>
+          <div>
+            <label className="text-xs text-gray-500">Attach Payment Receipt <span className="text-red-500">*</span></label>
+            <input type="file" accept=".pdf,.jpg,.jpeg,.png" className="mt-1 w-full text-sm" onChange={handleFileChange} />
+            <p className="text-xs text-gray-400 mt-1">PDF, JPG, JPEG, or PNG · Max 10 MB</p>
+            {submitAttempted && receiptMissing && <p className="text-xs text-red-600 mt-1">Please attach the payment receipt.</p>}
+          </div>
+          <div className="md:col-span-2">
+            <label className="text-xs text-gray-500">Notes</label>
+            <textarea className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md text-sm" rows="2" value={notes} onChange={function(e){ setNotes(e.target.value); }} placeholder="Optional" />
+          </div>
+        </div>
+      </Card>
+
+      {availableCredit > 0 && (
+        <Card>
+          <SectionHeader title="Available Customer Credit" />
+          <div className="p-4 space-y-3">
+            <p className="text-sm text-gray-600">This customer has an available credit of {formatINR(availableCredit)}.</p>
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input type="checkbox" checked={applyCredit} onChange={function(e){ setApplyCredit(e.target.checked); }} />
+              Apply Available Credit
+            </label>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm pt-2 border-t border-gray-100">
+              <div>
+                <p className="text-gray-500">Available Credit</p>
+                <p className="text-gray-800 font-semibold mt-0.5">{formatINR(availableCredit)}</p>
+              </div>
+              <div>
+                <p className="text-gray-500">Credit to be Applied</p>
+                <p className="text-gray-800 font-semibold mt-0.5">{formatINR(creditToApply)}</p>
+              </div>
+              <div>
+                <p className="text-gray-500">Remaining Available Credit</p>
+                <p className="text-gray-800 font-semibold mt-0.5">{formatINR(remainingAvailableCredit)}</p>
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      <Card>
+        <SectionHeader title="Outstanding Proforma Invoices" action={
+          <Button variant="secondary" size="sm" onClick={applyFullAmount} disabled={eligibleInvoices.length === 0}>Apply Full Amount</Button>
+        } />
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-gray-50 border-b border-gray-200">
+                <th className="px-4 py-2.5 w-10">
+                  <input type="checkbox" checked={eligibleInvoices.length > 0 && excludedIds.length === 0} onChange={function(e){ toggleAll(e.target.checked); }} />
+                </th>
+                <th className={TABLE_TH}>Proforma Number</th>
+                <th className={TABLE_TH}>Charge Type</th>
+                <th className={TABLE_TH}>Proforma Date</th>
+                <th className={TABLE_TH + " text-right"}>Total Amount</th>
+                <th className={TABLE_TH + " text-right"}>Outstanding Amount</th>
+                <th className={TABLE_TH + " w-36"}>Payment Allocation</th>
+              </tr>
+            </thead>
+            <tbody>
+              {eligibleInvoices.length === 0 ? (
+                <tr><td colSpan="7" className="text-center text-gray-400 py-10">No outstanding Sent, Overdue, or Partially Paid invoices</td></tr>
+              ) : eligibleInvoices.map(function(inv){
+                var checked = excludedIds.indexOf(inv.id) === -1;
+                return (
+                  <tr key={inv.id} className="border-b border-gray-100">
+                    <td className="px-4 py-3"><input type="checkbox" checked={checked} onChange={function(e){ toggleOne(inv.id, e.target.checked); }} /></td>
+                    <td className="px-3 py-2 text-gray-700">{inv.id}</td>
+                    <td className="px-3 py-2 text-gray-700">{inv.type || "Monthly Rental"}</td>
+                    <td className="px-3 py-2 text-gray-700">{inv.date}</td>
+                    <td className="px-3 py-2 text-right text-gray-700">{formatINR(inv.amount)}</td>
+                    <td className="px-3 py-2 text-right text-gray-700">{formatINR(inv.balance)}</td>
+                    <td className="px-3 py-2">
+                      <input type="number" disabled={!checked} className="w-28 px-2 py-1.5 border border-gray-300 rounded-md text-sm disabled:bg-gray-50 disabled:text-gray-400" value={allocations[inv.id] || ""} onChange={function(e){ setAllocation(inv.id, e.target.value); }} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card>
+        <SectionHeader title="Payment Summary" />
+        <div className="p-4 grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+          <div>
+            <p className="text-gray-500">Amount Received</p>
+            <p className="text-gray-800 font-semibold mt-0.5">{formatINR(amountReceivedNum)}</p>
+          </div>
+          <div>
+            <p className="text-gray-500">Amount Allocated</p>
+            <p className="text-gray-800 font-semibold mt-0.5">{formatINR(totalAllocated)}</p>
+          </div>
+          <div>
+            <p className="text-gray-500">Remaining Balance</p>
+            <p className="text-gray-800 font-semibold mt-0.5">{formatINR(Math.max(remainingBalance, 0))}</p>
+          </div>
+          <div>
+            <p className="text-gray-500">Excess Amount</p>
+            <p className={"font-semibold mt-0.5 " + (previewExcess > 0 ? "text-orange-600" : "text-gray-800")}>{formatINR(previewExcess)}</p>
+          </div>
+        </div>
+      </Card>
+
+      <div className="flex items-center gap-2 pb-4">
+        <Button onClick={handleSubmit} disabled={submitting}>{submitting ? "Recording..." : "Record Payment"}</Button>
+        <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+      </div>
+
+      {excessInfo && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-lg shadow-xl max-w-sm w-full p-5">
+            <h3 className="text-base font-semibold text-gray-800">Excess Payment Detected</h3>
+            <p className="text-sm text-gray-600 mt-2">The payment received exceeds the outstanding Proforma Invoice amount.</p>
+            <div className="mt-3 px-3 py-2 bg-orange-50 border border-orange-200 rounded-md text-sm flex justify-between">
+              <span className="text-gray-600">Excess Amount</span>
+              <span className="font-semibold text-orange-700">{formatINR(excessInfo.amount)}</span>
+            </div>
+            <div className="flex items-center gap-2 mt-4">
+              <Button onClick={handleConfirmCredit}>Create Customer Credit</Button>
+              <Button variant="ghost" onClick={function(){ setExcessInfo(null); }}>Cancel</Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CreatePaymentLinkForm(props) {
+  var customer = props.customer, invoices = props.invoices, onCreate = props.onCreate, onCancel = props.onCancel;
+  var eligibleInvoices = invoices.filter(function(i){ return (i.status === "Sent" || i.status === "Overdue") && (Number(i.balance) || 0) > 0; });
+
+  var _sel = React.useState([]), selectedIds = _sel[0], setSelectedIds = _sel[1];
+  var _ap = React.useState(false), allowPartial = _ap[0], setAllowPartial = _ap[1];
+  var _ed = React.useState(dmyToIso(addDaysToDMY(PaymentStore.TODAY_STR, 7))), expiryDate = _ed[0], setExpiryDate = _ed[1];
+  var _rm = React.useState(""), remarks = _rm[0], setRemarks = _rm[1];
+
+  function toggleInvoice(id) {
+    setSelectedIds(function(prev){
+      return prev.indexOf(id) !== -1 ? prev.filter(function(x){ return x !== id; }) : prev.concat([id]);
+    });
+  }
+
+  var totalSelected = eligibleInvoices
+    .filter(function(i){ return selectedIds.indexOf(i.id) !== -1; })
+    .reduce(function(s, i){ return s + (Number(i.balance) || 0); }, 0);
+
+  function handleGenerate() {
+    if (selectedIds.length === 0 || !expiryDate) return;
+    onCreate({
+      invoiceIds: selectedIds,
+      allowPartial: allowPartial,
+      expiryDate: isoToDmy(expiryDate),
+      remarks: remarks.trim()
+    });
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold text-gray-800">Create Payment Link</h2>
+        <Button variant="ghost" size="sm" onClick={onCancel}><Icon name="x" className="w-4 h-4" /> Cancel</Button>
+      </div>
+
+      <Card>
+        <SectionHeader title="Customer Information" />
+        <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="text-xs text-gray-500">Customer Name</label>
+            <div className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 text-sm text-gray-700">{customer.name}</div>
+          </div>
+          <div>
+            <label className="text-xs text-gray-500">Customer ID</label>
+            <div className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 text-sm text-gray-700">{customer.id}</div>
+          </div>
+          <div>
+            <label className="text-xs text-gray-500">Email ID</label>
+            <div className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 text-sm text-gray-700">{customer.email}</div>
+          </div>
+          <div>
+            <label className="text-xs text-gray-500">Mobile Number</label>
+            <div className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 text-sm text-gray-700">{customer.phone}</div>
+          </div>
+        </div>
+      </Card>
+
+      <Card>
+        <SectionHeader title="Outstanding Proforma Invoices" />
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="bg-gray-50 border-b border-gray-200">
+                <th className="text-left px-4 py-2.5 font-medium text-gray-500 text-xs uppercase tracking-wide">Select</th>
+                <th className="text-left px-4 py-2.5 font-medium text-gray-500 text-xs uppercase tracking-wide">Invoice Number</th>
+                <th className="text-left px-4 py-2.5 font-medium text-gray-500 text-xs uppercase tracking-wide">Invoice Date</th>
+                <th className="text-left px-4 py-2.5 font-medium text-gray-500 text-xs uppercase tracking-wide">Due Date</th>
+                <th className="text-left px-4 py-2.5 font-medium text-gray-500 text-xs uppercase tracking-wide">Outstanding Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {eligibleInvoices.length === 0 ? (
+                <tr><td colSpan="5" className="text-center text-gray-400 py-10">No outstanding Sent or Overdue invoices</td></tr>
+              ) : eligibleInvoices.map(function(inv){
+                return (
+                  <tr key={inv.id} className="border-b border-gray-100 hover:bg-gray-50">
+                    <td className="px-4 py-3">
+                      <input type="checkbox" checked={selectedIds.indexOf(inv.id) !== -1} onChange={function(){ toggleInvoice(inv.id); }} />
+                    </td>
+                    <td className="px-4 py-3 text-gray-700">{inv.id}</td>
+                    <td className="px-4 py-3 text-gray-700">{inv.date}</td>
+                    <td className="px-4 py-3 text-gray-700">{inv.dueDate}</td>
+                    <td className="px-4 py-3 text-gray-700">{formatINR(inv.balance)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex justify-end px-4 py-3 border-t border-gray-100 text-sm font-semibold text-gray-800">
+          Total Selected Amount: <span className="ml-2 text-blue-600">{formatINR(totalSelected)}</span>
+        </div>
+      </Card>
+
+      <Card>
+        <SectionHeader title="Payment Options" />
+        <div className="p-4 space-y-4">
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input type="checkbox" checked={allowPartial} onChange={function(e){ setAllowPartial(e.target.checked); }} />
+            Allow Partial Payment
+          </label>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="text-xs text-gray-500">Link Expiry Date</label>
+              <input type="date" className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md text-sm" value={expiryDate} onChange={function(e){ setExpiryDate(e.target.value); }} />
+            </div>
+          </div>
+          <div>
+            <label className="text-xs text-gray-500">Remarks / Message</label>
+            <textarea className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md text-sm" rows="2" placeholder="Optional" value={remarks} onChange={function(e){ setRemarks(e.target.value); }} />
+          </div>
+        </div>
+      </Card>
+
+      <div className="flex items-center gap-2 pb-4">
+        <Button onClick={handleGenerate} disabled={selectedIds.length === 0 || !expiryDate}>Generate Payment Link</Button>
+        <Button variant="ghost" onClick={onCancel}>Cancel</Button>
+      </div>
+    </div>
+  );
+}
+
+function PaymentLinkShareCard(props) {
+  var paymentLink = props.paymentLink, onDone = props.onDone;
+  var _cp = React.useState(false), copied = _cp[0], setCopied = _cp[1];
+
+  function handleCopy() {
+    navigator.clipboard.writeText(paymentLink.link);
+    setCopied(true);
+    setTimeout(function(){ setCopied(false); }, 2000);
+  }
+
+  return (
+    <Card>
+      <SectionHeader title="Payment Link Created" />
+      <div className="p-4 space-y-4">
+        <p className="text-sm text-gray-600">Share this link with the customer to collect payment for {(paymentLink.invoiceIds || []).length} invoice(s) totalling {formatINR(paymentLink.amount)}.</p>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="flex-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 text-sm text-gray-700 truncate">{paymentLink.link}</div>
+          <Button size="sm" onClick={handleCopy}>{copied ? "Copied!" : "Copy Link"}</Button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" onClick={function(){ alert("Send by Email — coming soon."); }}>Send by Email</Button>
+          <Button variant="secondary" size="sm" onClick={function(){ alert("Send by WhatsApp — coming soon."); }}>Send by WhatsApp</Button>
+        </div>
+        <div className="pt-2">
+          <Button variant="ghost" size="sm" onClick={onDone}>Done</Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function PaymentLinksPanel(props) {
+  var data = props.data, setData = props.setData, returnUrl = props.returnUrl;
+  var _md = React.useState("list"), mode = _md[0], setMode = _md[1];
+  var _lc = React.useState(null), lastCreated = _lc[0], setLastCreated = _lc[1];
+
+  // Applies the automatic Active -> Expired transition (if due) on every load.
+  var freshBundle = PaymentStore.refreshPaymentLinkExpiry(data.customer.id);
+
+  function handleCreate(opts) {
+    var result = PaymentStore.createPaymentLink(data.customer.id, opts);
+    setData(result.bundle);
+    setLastCreated(result.paymentLink);
+    setMode("success");
+  }
+
+  if (mode === "create") {
+    return <CreatePaymentLinkForm customer={data.customer} invoices={data.invoices} onCreate={handleCreate} onCancel={function(){ setMode("list"); }} />;
+  }
+
+  if (mode === "success" && lastCreated) {
+    return <PaymentLinkShareCard paymentLink={lastCreated} onDone={function(){ setMode("list"); }} />;
+  }
+
+  return (
+    <Card>
+      <SectionHeader title="Payment Links" action={
+        <Button size="sm" onClick={function(){ setMode("create"); }}><Icon name="plus" className="w-4 h-4" /> Create Payment Link</Button>
+      } />
+      <DataTable columns={buildPaymentLinkColumns(returnUrl)} rows={freshBundle.paymentLinks || []} />
+    </Card>
+  );
+}
+
+var TX_SUBTABS = ["Proforma Invoices", "Tax Invoices", "Customer Payments", "Payment Links", "Credit Notes"];
+
+function TransactionsTab(props) {
+  var data = props.data;
+  var setData = props.setData;
+  var activeSubState = React.useState(labelForSlug(TX_SUBTABS, urlParams.get("sub"), "Proforma Invoices"));
+  var activeSub = activeSubState[0], setActiveSub = activeSubState[1];
+
+  // Edit reuses this same New Proforma form — a ?edit=<id> query param (only
+  // honored for Draft invoices) opens straight into it, pre-filled.
+  var editInvoiceId = urlParams.get("edit");
+  var editingInvoice = editInvoiceId ? (data.invoices || []).filter(function(i){ return i.id === editInvoiceId && i.status === "Draft"; })[0] || null : null;
+  function proformaDetailsUrl(invoiceId) {
+    return "proforma-details.html?customerId=" + encodeURIComponent(data.customer.id) + "&invoiceId=" + encodeURIComponent(invoiceId);
+  }
+
+  var creatingInvoiceState = React.useState(!!editingInvoice);
+  var creatingInvoice = creatingInvoiceState[0], setCreatingInvoice = creatingInvoiceState[1];
+  var newInvoiceTypeState = React.useState(INVOICE_TYPES[0]);
+  var newInvoiceType = newInvoiceTypeState[0], setNewInvoiceType = newInvoiceTypeState[1];
+  var newInvoiceMenuOpenState = React.useState(false);
+  var newInvoiceMenuOpen = newInvoiceMenuOpenState[0], setNewInvoiceMenuOpen = newInvoiceMenuOpenState[1];
+  var recordingPaymentState = React.useState(false);
+  var recordingPayment = recordingPaymentState[0], setRecordingPayment = recordingPaymentState[1];
+
+  function handleSubClick(sub) {
+    setActiveSub(sub);
+    setCreatingInvoice(false);
+    setRecordingPayment(false);
+  }
+
+  function handleSaveInvoice(record) {
+    var updated = PaymentStore.addInvoice(data.customer.id, record);
+    setData(updated);
+    setCreatingInvoice(false);
+  }
+
+  function handleUpdateInvoice(record) {
+    var updated = PaymentStore.updateInvoice(data.customer.id, record.id, record);
+    setData(updated);
+    window.location.href = proformaDetailsUrl(record.id);
+  }
+
+  function handlePickInvoiceType(type) {
+    setNewInvoiceType(type);
+    setNewInvoiceMenuOpen(false);
+    setCreatingInvoice(true);
+  }
+
+  function handleRecordPayment(allocationList, paymentDetails, extraCreditAmount, creditApplied) {
+    var result = PaymentStore.applyPaymentAllocations(data.customer.id, allocationList, paymentDetails, creditApplied || 0);
+    var updated = result.bundle;
+    if (extraCreditAmount > 0) {
+      updated = PaymentStore.addCustomerCredit(data.customer.id, extraCreditAmount, { reason: "Excess payment recorded on " + paymentDetails.paymentDate });
+    }
+    setData(updated);
+    setRecordingPayment(false);
+    var msg = "✅ Payment recorded successfully.";
+    if (creditApplied > 0) msg += " " + formatINR(creditApplied) + " applied from Customer Credit.";
+    if (extraCreditAmount > 0) msg += " " + formatINR(extraCreditAmount) + " added as Customer Credit.";
+    alert(msg);
+  }
+
+  return (
+    <div>
+      <div className="flex gap-1 border-b border-gray-200 mb-4 overflow-x-auto">
+        {TX_SUBTABS.map(function(sub, i) {
+          return (
+            <button key={i} onClick={function(){ handleSubClick(sub); }} className={"px-3 py-2 text-sm font-medium whitespace-nowrap border-b-2 " + (activeSub === sub ? "border-blue-600 text-blue-600" : "border-transparent text-gray-500 hover:text-gray-700")}>
+              {sub}
+            </button>
+          );
+        })}
+      </div>
+
+      {activeSub === "Proforma Invoices" && (
+        creatingInvoice ? (
+          <CreateInvoicePage customer={data.customer} invoices={data.invoices} initialInvoiceType={newInvoiceType} editingInvoice={editingInvoice} onSave={handleSaveInvoice} onUpdate={handleUpdateInvoice} onCancel={editingInvoice ? function(){ window.location.href = proformaDetailsUrl(editingInvoice.id); } : function(){ setCreatingInvoice(false); }} />
+        ) : recordingPayment ? (
+          <RecordPaymentPage customer={data.customer} invoices={data.invoices} onSave={handleRecordPayment} onCancel={function(){ setRecordingPayment(false); }} />
+        ) : (
+          <Card>
+            <SectionHeader title="Proforma Invoices" action={
+              <div className="flex items-center gap-2">
+                <Button size="sm" onClick={function(){ setRecordingPayment(true); }}>Record Payment</Button>
+                <div className="relative inline-block">
+                  <Button size="sm" onClick={function(){ setNewInvoiceMenuOpen(!newInvoiceMenuOpen); }}>
+                    New Proforma
+                    <Icon name="chevronDown" className="w-4 h-4" />
+                  </Button>
+                  {newInvoiceMenuOpen && (
+                    <div className="absolute right-0 top-full mt-1 min-w-full bg-white border border-gray-200 rounded-md shadow-lg z-10 overflow-hidden">
+                      {INVOICE_TYPES.map(function(t,i){
+                        return <button key={i} onClick={function(){ handlePickInvoiceType(t); }} className="block w-full whitespace-nowrap text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 active:bg-gray-100 transition-colors">{t}</button>;
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            } />
+            <DataTable columns={buildInvoiceColumns(data.customer.id, transactionsTabUrl(data.customer.id, activeSub))} rows={data.invoices} />
+          </Card>
+        )
+      )}
+
+      {activeSub === "Tax Invoices" && (
+        <Card>
+          <SectionHeader title="Tax Invoices" />
+          <DataTable columns={buildTaxInvoiceColumns(data.customer.id, transactionsTabUrl(data.customer.id, activeSub))} rows={data.taxInvoices || []} />
+        </Card>
+      )}
+
+      {activeSub === "Customer Payments" && (
+        <Card>
+          <SectionHeader title="Customer Payments" />
+          <DataTable columns={window.__COLS.paymentColumns} rows={data.payments} />
+        </Card>
+      )}
+
+      {activeSub === "Payment Links" && (
+        <PaymentLinksPanel data={data} setData={setData} returnUrl={transactionsTabUrl(data.customer.id, activeSub)} />
+      )}
+
+      {activeSub === "Credit Notes" && (
+        <Card>
+          <SectionHeader title="Credit Notes" />
+          <DataTable columns={window.__COLS.creditNoteColumns} rows={data.creditNotes} />
+        </Card>
+      )}
+    </div>
+  );
+}
+
+
+var MAIN_TABS = ["Transactions", "Statement"];
+
+function MainTabs(props) {
+  var active = props.active;
+  var onChange = props.onChange;
+  return (
+    <div className="flex gap-1 px-6 bg-white border-b border-gray-200 overflow-x-auto">
+      {MAIN_TABS.map(function(tab, i) {
+        return (
+          <button key={i} onClick={function(){ onChange(tab); }} className={"px-4 py-3 text-sm font-medium whitespace-nowrap border-b-2 " + (active === tab ? "border-blue-600 text-blue-600" : "border-transparent text-gray-500 hover:text-gray-700")}>
+            {tab}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---- Customer Dashboard (the app's entry screen) ----
+// The store has always been keyed by customer id; this is the screen that
+// finally enumerates it. There is no delete action by design — a customer's
+// bundle holds their tax invoices, which are records the business must retain.
+
+var CUSTOMER_FORM_FIELDS = [
+  { key: "name",           label: "Name",            required: true,  placeholder: "Anil Sharma" },
+  { key: "companyName",    label: "Company Name",    required: false, placeholder: "Acme Traders Pvt Ltd" },
+  { key: "phone",          label: "Mobile No.",      required: true,  placeholder: "+91-9845012345" },
+  { key: "email",          label: "Mail ID",         required: false, placeholder: "accounts@acme.in", type: "email" },
+  { key: "billingAddress", label: "Billing Address", required: true,  placeholder: "12 MG Road, Bengaluru - 560001", multiline: true },
+  { key: "gstin",          label: "GST Number",      required: false, placeholder: "29ABCDE1234F1Z5" }
+];
+
+var INPUT_CLS = "mt-1 w-full px-3 py-2 border border-gray-300 rounded-md text-sm";
+var INPUT_ERR_CLS = "mt-1 w-full px-3 py-2 border border-red-400 rounded-md text-sm";
+
+function AddCustomerModal(props) {
+  var blank = { name: "", companyName: "", phone: "", email: "", billingAddress: "", gstin: "" };
+  var formState = React.useState(blank);
+  var form = formState[0], setForm = formState[1];
+  var gstState = React.useState(false);
+  var gstApplicable = gstState[0], setGstApplicable = gstState[1];
+  var triedState = React.useState(false);
+  var tried = triedState[0], setTried = triedState[1];
+  var errorState = React.useState("");
+  var error = errorState[0], setError = errorState[1];
+
+  function update(key, value) {
+    var next = Object.assign({}, form);
+    next[key] = value;
+    setForm(next);
+  }
+
+  // GST registration is what decides whether invoices carry tax at all, so a
+  // "Yes" without a GST number would produce invoices that can't be filed.
+  var missing = CUSTOMER_FORM_FIELDS.filter(function(f){ return f.required && !String(form[f.key] || "").trim(); });
+  var gstinMissing = gstApplicable && !String(form.gstin || "").trim();
+  var hasErrors = missing.length > 0 || gstinMissing;
+
+  function handleSave() {
+    setTried(true);
+    if (hasErrors) return;
+    try {
+      var created = PaymentStore.createCustomer({
+        name: form.name.trim(),
+        companyName: form.companyName.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        billingAddress: form.billingAddress.trim(),
+        gstin: gstApplicable ? form.gstin.trim() : "",
+        gstApplicable: gstApplicable ? "Yes" : "No",
+        taxable: gstApplicable
+      });
+      props.onCreated(created.id);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  var placeOfSupply = gstApplicable ? PaymentStore.placeOfSupplyFromGstin(form.gstin) : "";
+
+  return (
+    <div className="fixed inset-0 bg-black/40 flex items-start justify-center z-50 p-4 overflow-y-auto">
+      <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full my-8">
+        <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100">
+          <h3 className="text-base font-semibold text-gray-800">Add Customer</h3>
+          <button onClick={props.onClose} className="text-gray-400 hover:text-gray-600" aria-label="Close">
+            <Icon name="x" className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          {error && (
+            <div className="px-3 py-2 border border-red-300 bg-red-50 rounded-md text-sm text-red-700">{error}</div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {CUSTOMER_FORM_FIELDS.map(function(f){
+              var isMissing = tried && f.required && !String(form[f.key] || "").trim();
+              var showGstinError = tried && f.key === "gstin" && gstinMissing;
+              var bad = isMissing || showGstinError;
+              if (f.key === "gstin" && !gstApplicable) return null;
+              return (
+                <div key={f.key} className={f.multiline ? "md:col-span-2" : ""}>
+                  <label className="text-xs text-gray-500">
+                    {f.label}{f.required ? " *" : ""}
+                  </label>
+                  {f.multiline ? (
+                    <textarea
+                      rows={2}
+                      className={bad ? INPUT_ERR_CLS : INPUT_CLS}
+                      placeholder={f.placeholder}
+                      value={form[f.key]}
+                      onChange={function(e){ update(f.key, e.target.value); }}
+                    />
+                  ) : (
+                    <input
+                      type={f.type || "text"}
+                      className={bad ? INPUT_ERR_CLS : INPUT_CLS}
+                      placeholder={f.placeholder}
+                      value={form[f.key]}
+                      onChange={function(e){ update(f.key, e.target.value); }}
+                    />
+                  )}
+                  {isMissing && <p className="text-xs text-red-600 mt-1">{f.label} is required.</p>}
+                  {showGstinError && <p className="text-xs text-red-600 mt-1">A GST Number is required when GST applies.</p>}
+                  {f.key === "gstin" && placeOfSupply && (
+                    <p className="text-xs text-gray-500 mt-1">Place of Supply: {placeOfSupply}</p>
+                  )}
+                </div>
+              );
+            })}
+
+            <div>
+              <label className="text-xs text-gray-500">GST</label>
+              <div className="mt-1 flex gap-2">
+                {[["Yes", true], ["No", false]].map(function(opt){
+                  var active = gstApplicable === opt[1];
+                  return (
+                    <button
+                      key={opt[0]}
+                      type="button"
+                      onClick={function(){ setGstApplicable(opt[1]); }}
+                      className={"px-4 py-2 text-sm font-medium rounded-md border " + (active
+                        ? "border-blue-600 bg-blue-50 text-blue-700"
+                        : "border-gray-300 text-gray-600 hover:bg-gray-50")}
+                    >
+                      {opt[0]}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-gray-400 mt-1">
+                {gstApplicable ? "Invoices will carry GST at 18%." : "Invoices will be raised without GST."}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-2 px-5 py-3 border-t border-gray-100">
+          <Button variant="secondary" onClick={props.onClose}>Cancel</Button>
+          <Button onClick={handleSave}>Save Customer</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CustomerDashboardEmptyState(props) {
+  return (
+    <div className="py-16 px-6 flex flex-col items-center text-center">
+      <div className="w-16 h-16 rounded-full bg-blue-50 flex items-center justify-center mb-4">
+        <Icon name="invoice" className="w-8 h-8 text-blue-400" />
+      </div>
+      <h3 className="text-base font-semibold text-gray-800">No Customers Yet</h3>
+      <p className="text-sm text-gray-500 mt-1.5 max-w-md">Add a customer to start raising Proforma Invoices and tracking payments.</p>
+      <div className="mt-5">
+        <Button onClick={props.onAdd}>
+          <Icon name="plus" className="w-4 h-4" />
+          Add Customer
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// One client-side pass over every field a person would plausibly type — at a
+// few hundred customers this is instant, and it avoids an index to maintain.
+function matchesCustomerQuery(c, query) {
+  var q = query.trim().toLowerCase();
+  if (!q) return true;
+  return [c.name, c.companyName, c.id, c.email, c.phone, c.gstin]
+    .some(function(v){ return String(v || "").toLowerCase().indexOf(q) !== -1; });
+}
+
+function CustomerDashboard(props) {
+  var queryState = React.useState("");
+  var query = queryState[0], setQuery = queryState[1];
+  var addingState = React.useState(false);
+  var adding = addingState[0], setAdding = addingState[1];
+
+  var all = PaymentStore.listCustomers();
+  var rows = all.filter(function(c){ return matchesCustomerQuery(c, query); });
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <div className="px-6 py-4 bg-white border-b border-gray-200 flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-lg font-semibold text-gray-900">Customers</h1>
+          <p className="text-sm text-gray-500 mt-0.5">Open a customer to manage their Transactions and Statement.</p>
+        </div>
+        <Button onClick={function(){ setAdding(true); }}>
+          <Icon name="plus" className="w-4 h-4" />
+          Add Customer
+        </Button>
+      </div>
+
+      <div className="p-6 space-y-5">
+        {all.length === 0 ? (
+          <Card className="p-6">
+            <CustomerDashboardEmptyState onAdd={function(){ setAdding(true); }} />
+          </Card>
+        ) : (
+          <Card>
+            <div className="px-4 py-3 border-b border-gray-100 flex items-center gap-3 flex-wrap">
+              <div className="relative flex-1 min-w-[16rem]">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                  <Icon name="search" className="w-4 h-4" />
+                </span>
+                <input
+                  className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-md text-sm"
+                  placeholder="Search by name, company, ID, phone, email or GSTIN"
+                  value={query}
+                  onChange={function(e){ setQuery(e.target.value); }}
+                />
+              </div>
+              <span className="text-sm text-gray-500 whitespace-nowrap">
+                {rows.length} of {all.length} {all.length === 1 ? "customer" : "customers"}
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="bg-gray-50 border-b border-gray-200">
+                    {["Customer", "Customer ID", "Contact", "GST", "Invoices", "Outstanding"].map(function(h, i){
+                      return <th key={i} className={"px-4 py-2.5 text-xs font-semibold text-gray-500 uppercase tracking-wide " + (i >= 4 ? "text-right" : "text-left")}>{h}</th>;
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.length === 0 ? (
+                    <tr><td colSpan={6} className="text-center text-gray-400 py-10">No customers match “{query}”.</td></tr>
+                  ) : rows.map(function(c){
+                    return (
+                      <tr
+                        key={c.id}
+                        onClick={function(){ props.onOpen(c.id); }}
+                        className="border-b border-gray-100 hover:bg-blue-50/40 cursor-pointer"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-blue-600">{c.name}</div>
+                          {c.companyName && <div className="text-xs text-gray-500 mt-0.5">{c.companyName}</div>}
+                        </td>
+                        <td className="px-4 py-3 text-gray-700">{c.id}</td>
+                        <td className="px-4 py-3 text-gray-700">
+                          <div>{c.phone || "—"}</div>
+                          {c.email && <div className="text-xs text-gray-500 mt-0.5">{c.email}</div>}
+                        </td>
+                        <td className="px-4 py-3">
+                          {c.taxable
+                            ? <div><Badge tone="green">GST</Badge><div className="text-xs text-gray-500 mt-1">{c.gstin}</div></div>
+                            : <Badge tone="gray">No GST</Badge>}
+                        </td>
+                        <td className="px-4 py-3 text-right text-gray-700">{c.invoiceCount}</td>
+                        <td className={"px-4 py-3 text-right font-medium " + (c.outstanding > 0 ? "text-gray-900" : "text-gray-400")}>
+                          {formatINR(c.outstanding)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
+      </div>
+
+      {adding && (
+        <AddCustomerModal
+          onClose={function(){ setAdding(false); }}
+          onCreated={function(id){ setAdding(false); props.onOpen(id); }}
+        />
+      )}
+    </div>
+  );
+}
+
+function CustomerWorkspace(props) {
+  var data = props.data, setData = props.setData;
+  var customer = data.customer || {};
+  var activeTabState = React.useState(labelForSlug(MAIN_TABS, urlParams.get("tab"), "Transactions"));
+  var activeTab = activeTabState[0], setActiveTab = activeTabState[1];
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <div className="px-6 pt-4 pb-3 bg-white border-b border-gray-100 flex items-center gap-3 flex-wrap">
+        <button onClick={props.onBack} className="text-sm text-blue-600 hover:underline font-medium">
+          ← All Customers
+        </button>
+        <span className="text-gray-300">/</span>
+        <div>
+          <span className="text-sm font-semibold text-gray-900">{customer.name || "(unnamed)"}</span>
+          <span className="text-sm text-gray-500 ml-2">{customer.id}</span>
+        </div>
+        {customer.companyName && <span className="text-sm text-gray-500">· {customer.companyName}</span>}
+      </div>
+      <MainTabs active={activeTab} onChange={setActiveTab} />
+      <div className="p-6">
+        {activeTab === "Transactions" && <TransactionsTab data={data} setData={setData} />}
+        {activeTab === "Statement" && <StatementPanel data={data} />}
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  var cidState = React.useState(initialCustomerId);
+  var cid = cidState[0], setCid = cidState[1];
+  var dataState = React.useState(null);
+  var data = dataState[0], setData = dataState[1];
+
+  React.useEffect(function(){
+    setData(cid ? PaymentStore.loadOrSeed(cid, crmSeed) : null);
+  }, [cid]);
+
+  // Browser Back should walk from a workspace to the dashboard rather than
+  // leaving the app entirely.
+  React.useEffect(function(){
+    function onPop() {
+      setCid(new URLSearchParams(window.location.search).get("customerId"));
+    }
+    window.addEventListener("popstate", onPop);
+    return function(){ window.removeEventListener("popstate", onPop); };
+  }, []);
+
+  function openCustomer(id) { syncCustomerUrl(id); setCid(id); }
+  function backToList() { syncCustomerUrl(null); setCid(null); }
+
+  if (!cid) return <CustomerDashboard onOpen={openCustomer} />;
+  if (!data) return <div className="min-h-screen bg-gray-50" />;
+  return <CustomerWorkspace data={data} setData={setData} onBack={backToList} />;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script></body></html>

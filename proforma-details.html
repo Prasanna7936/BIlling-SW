@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Proforma Invoice</title>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="payment-store.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #e9edf1; font-family: Arial, Helvetica, sans-serif; color: #1a1a1a; }
+
+  input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+  .actionbar {
+    position: sticky; top: 0; z-index: 20;
+    background: #fff; border-bottom: 1px solid #d8dee3;
+    padding: 10px 16px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .actionbar .abtitle { font-size: 13px; color: #555; margin-right: auto; display: flex; align-items: center; gap: 8px; }
+  .actionbar .abtitle b { color: #1a1a1a; }
+  .abbtn {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 500; padding: 7px 12px; border-radius: 6px;
+    border: 1px solid #d0d5db; background: #fff; color: #333; cursor: pointer;
+  }
+  .abbtn:hover { background: #f4f6f8; }
+  .abbtn.primary { background: #d9480f; border-color: #d9480f; color: #fff; }
+  .abbtn.primary:hover { background: #c23f0c; }
+  .abbtn.danger { color: #c81e1e; border-color: #f0c6c6; }
+  .abbtn.danger:hover { background: #fdf1f1; }
+
+  .status-pill {
+    display: inline-flex; align-items: center; padding: 2px 10px;
+    border-radius: 999px; font-size: 11.5px; font-weight: 700;
+  }
+  .status-pill.status-draft { background: #f1f2f4; color: #4b5563; }
+  .status-pill.status-sent, .status-pill.status-paid { background: #dbeafe; color: #1d4ed8; }
+  .status-pill.status-overdue { background: #fee2e2; color: #b91c1c; }
+  .status-pill.status-partially-paid { background: #ffedd5; color: #9a3412; }
+  .status-pill.status-converted { background: #fef9c3; color: #854d0e; }
+  .status-pill.status-void { background: #f1f2f4; color: #4b5563; }
+  /* Payment Status badge (Unpaid/Partially Paid/Paid) — distinct "pmt-"
+     classes so they don't collide with the proforma lifecycle status-pill
+     rules above (e.g. status-paid, shared with status-sent, is blue). */
+  .status-pill.pmt-unpaid { background: #f1f2f4; color: #4b5563; }
+  .status-pill.pmt-partially-paid { background: #ffedd5; color: #9a3412; }
+  .status-pill.pmt-paid { background: #dcfce7; color: #166534; }
+  .status-pill.status-write-off { background: #f3e8ff; color: #7e22ce; }
+
+  .readonly-banner {
+    display: flex; align-items: center; gap: 8px; justify-content: center;
+    background: #f4f6f8; border-bottom: 1px solid #e2e6ea; color: #555;
+    font-size: 13px; padding: 8px 16px;
+  }
+
+  .page-wrap { display: flex; justify-content: center; padding: 28px 12px; }
+  .pf-page {
+    width: 210mm; max-width: 100%; min-height: 297mm;
+    background: #fff; border: 1px solid #333;
+    padding: 10mm 11mm; box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+  }
+
+  .pf-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #222; padding-bottom: 10px; margin-bottom: 12px; gap: 10px; }
+  .pf-header-left { display: flex; gap: 12px; align-items: flex-start; }
+  .pf-logo { height: 58px; }
+  .pf-company-name { font-weight: 700; font-size: 15px; line-height: 1.3; margin: 0 0 4px; }
+  .pf-company-address { font-size: 11.5px; line-height: 1.45; }
+  .pf-title { text-align: right; white-space: nowrap; }
+  .pf-title h1 { color: #d9480f; font-size: 26px; margin: 4px 0 6px; letter-spacing: 0.5px; font-weight: 800; }
+  .pf-title .pf-warn { color: #c81e1e; font-weight: 700; font-size: 12px; }
+
+  .pf-infobox { display: flex; border: 1px solid #999; margin-bottom: 14px; font-size: 12.5px; }
+  .pf-infobox .col { flex: 1; padding: 10px 14px; }
+  .pf-infobox .col + .col { border-left: 1px solid #999; }
+  .pf-row { display: flex; margin-bottom: 5px; }
+  .pf-row:last-child { margin-bottom: 0; }
+  .pf-row .label { width: 140px; color: #333; flex-shrink: 0; }
+  .pf-row .colon { width: 12px; flex-shrink: 0; }
+  .pf-row .value { font-weight: 700; }
+
+  .pf-billto { border: 1px solid #999; margin-bottom: 14px; }
+  .pf-billto-head { background: #fdeee0; font-weight: 700; padding: 6px 12px; border-bottom: 1px solid #999; font-size: 13px; }
+  .pf-billto-body { padding: 10px 14px; font-size: 12.5px; line-height: 1.55; }
+  .pf-billto-body .name { font-weight: 700; margin-bottom: 2px; }
+
+  table.pf-items { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 11.8px; }
+  .pf-items th, .pf-items td { border: 1px solid #999; padding: 6px 8px; vertical-align: top; }
+  .pf-items thead th { background: #fdeee0; font-weight: 700; text-align: center; }
+  .pf-items td.desc { text-align: left; }
+  .pf-items td.desc .sub { color: #666; font-size: 11px; }
+  .pf-items td.num, .pf-items th.num { text-align: right; }
+  .pf-items td.center { text-align: center; }
+
+  .pf-bottom { display: flex; gap: 22px; }
+  .pf-bottom-left { flex: 1 1 56%; min-width: 0; }
+  .pf-bottom-right { flex: 1 1 40%; min-width: 0; display: flex; flex-direction: column; }
+
+  .pf-words { margin-bottom: 14px; font-size: 12.5px; }
+  .pf-words .lbl { color: #333; margin-bottom: 3px; }
+  .pf-words .val { font-weight: 700; }
+
+  .pf-notes h4, .pf-payment h4 { color: #d9480f; font-weight: 700; margin: 0 0 6px; font-size: 13px; }
+  .pf-notes { margin-bottom: 14px; }
+  .pf-notes ul { margin: 0; padding-left: 18px; font-size: 11.8px; line-height: 1.6; }
+
+  .pf-payment .lines { font-size: 11.8px; line-height: 1.65; margin-bottom: 8px; }
+  .pf-qr-row { display: flex; align-items: center; gap: 12px; }
+  .pf-qr-row img { width: 66px; height: 66px; object-fit: contain; border: 1px solid #ddd; }
+  .pf-qr-row .cap { font-size: 11.5px; }
+
+  .pf-summary { border: 1px solid #999; margin-bottom: 16px; }
+  .pf-summary .line { display: flex; justify-content: space-between; padding: 7px 12px; font-size: 12.5px; border-bottom: 1px solid #e5e5e5; }
+  .pf-summary .line:last-child { border-bottom: none; }
+  .pf-summary .line.total, .pf-summary .line.payable { background: #fdeee0; font-weight: 700; }
+  .pf-summary .line.total { border-top: 1px solid #999; }
+
+  .pf-payment-status { display: flex; justify-content: space-between; align-items: center; padding: 0 2px; margin: -8px 0 16px; font-size: 12.5px; color: #444; }
+
+  .pf-itc-note { color: #c81e1e; font-weight: 700; font-size: 11.8px; margin-bottom: 12px; }
+  .pf-sign { text-align: center; margin-top: auto; }
+  .pf-sign img { height: 88px; }
+
+  .pf-footer { border-top: 1px solid #999; margin-top: 16px; padding-top: 10px; text-align: center; font-size: 11px; line-height: 1.6; }
+  .pf-footer .thanks { color: #c81e1e; font-weight: 700; margin: 3px 0; }
+
+  .pf-notfound { max-width: 480px; margin: 80px auto; text-align: center; font-size: 14px; color: #555; }
+
+  .linkbanner {
+    display: flex; align-items: center; gap: 8px; justify-content: center;
+    background: #fef6ec; border-bottom: 1px solid #f0dcc0; color: #8a4b0f;
+    font-size: 13px; padding: 8px 16px;
+  }
+  .linkbanner a { color: #d9480f; font-weight: 700; text-decoration: none; }
+  .linkbanner a:hover { text-decoration: underline; }
+
+  @media print {
+    .linkbanner { display: none; }
+  }
+
+  @media (max-width: 600px) {
+    .pf-page { padding: 5mm; }
+  }
+
+  @media (max-width: 480px) {
+    .pf-bottom { flex-direction: column; }
+  }
+
+  @media print {
+    .actionbar, .page-wrap { all: unset; }
+    body { background: #fff; }
+    .actionbar { display: none; }
+    .page-wrap { display: block; padding: 0; }
+    .pf-page { border: none; box-shadow: none; width: 210mm; min-height: 297mm; margin: 0; padding: 10mm 11mm; }
+    @page { size: A4; margin: 0; }
+  }
+
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(20, 20, 20, 0.5);
+    display: flex; align-items: center; justify-content: center; z-index: 200; padding: 16px;
+  }
+  .modal-box {
+    background: #fff; border-radius: 8px; width: 440px; max-width: 100%;
+    max-height: 90vh; overflow-y: auto; box-shadow: 0 12px 40px rgba(0,0,0,0.25);
+  }
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px; border-bottom: 1px solid #e5e5e5;
+  }
+  .modal-header h2 { margin: 0; font-size: 16px; font-weight: 700; }
+  .modal-close { background: none; border: none; font-size: 20px; line-height: 1; color: #888; cursor: pointer; padding: 2px 6px; }
+  .modal-close:hover { color: #333; }
+  .modal-body { padding: 18px 20px; }
+  .modal-field { margin-bottom: 16px; }
+  .modal-field:last-child { margin-bottom: 0; }
+  .modal-field label { display: block; font-size: 13px; font-weight: 600; color: #333; margin-bottom: 6px; }
+  .modal-field .req { color: #c81e1e; }
+  .modal-field input[type="text"], .modal-field input[type="date"], .modal-field select, .modal-field textarea {
+    width: 100%; padding: 8px 10px; font-size: 13px; font-family: inherit;
+    border: 1px solid #ccc; border-radius: 6px; background: #fff; color: #1a1a1a;
+  }
+  .modal-field textarea { resize: vertical; min-height: 72px; }
+  .modal-field input.err, .modal-field select.err, .modal-field textarea.err { border-color: #c81e1e; }
+  .modal-field input[type="file"] { width: 100%; font-size: 12.5px; }
+  .modal-hint { font-size: 11.5px; color: #777; margin-top: 4px; }
+  .modal-error { font-size: 12px; color: #c81e1e; margin-top: 5px; }
+  .modal-footer {
+    display: flex; justify-content: flex-end; gap: 8px;
+    padding: 14px 20px; border-top: 1px solid #e5e5e5;
+  }
+  .modal-info {
+    display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.5;
+    color: #333; background: #f4f6f8; border: 1px solid #e2e6ea; border-radius: 6px;
+    padding: 10px 12px; margin-bottom: 18px;
+  }
+  .info-icon {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+    width: 16px; height: 16px; flex: none; border-radius: 50%; background: #d0d5db;
+    color: #333; font-size: 11px; font-weight: 700; cursor: help; margin-top: 1px;
+  }
+  .info-icon .tooltip-bubble {
+    visibility: hidden; opacity: 0; position: absolute; bottom: 135%; left: 50%;
+    transform: translateX(-50%); width: 230px; background: #1a1a1a; color: #fff;
+    font-size: 11.5px; font-weight: 400; line-height: 1.45; padding: 8px 10px;
+    border-radius: 6px; transition: opacity 0.12s ease; z-index: 10;
+  }
+  .info-icon .tooltip-bubble strong { display: block; margin-bottom: 3px; font-weight: 700; }
+  .info-icon:hover .tooltip-bubble { visibility: visible; opacity: 1; }
+
+  .pay-now-value { font-size: 14px; font-weight: 700; color: #1a1a1a; }
+  .pay-now-value.pay-now-amount { color: #0d7a3f; font-size: 16px; }
+
+  .pay-now-wrap { margin-top: 12px; text-align: right; }
+  .pay-now-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 700; padding: 9px 20px; border-radius: 6px;
+    border: none; background: #0d7a3f; color: #fff; cursor: pointer;
+  }
+  .pay-now-btn:hover { background: #0b6836; }
+
+  @media print {
+    .pay-now-wrap { display: none !important; }
+  }
+
+  .toast {
+    position: fixed; top: 74px; right: 20px; z-index: 300;
+    display: flex; align-items: center; gap: 6px;
+    background: #15803d; color: #fff; padding: 10px 16px; border-radius: 8px;
+    font-size: 13px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+    animation: toast-in 0.2s ease;
+  }
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @media print {
+    .toast { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+// Blurs a focused numeric input on mouse-wheel scroll so scrolling the page
+// never silently changes its value — a standard companion to hiding the
+// spinner arrows, applies to every input[type=number] without needing a
+// handler wired on each one individually.
+document.addEventListener("wheel", function (e) {
+  if (document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.type === "number") {
+    document.activeElement.blur();
+  }
+}, { passive: true });
+
+var GST_RATE = 0.18;
+
+function formatINR(amount) {
+  var n = Number(amount) || 0;
+  return '₹' + n.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+function formatPlain(amount) {
+  var n = Number(amount) || 0;
+  return n.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+function numberToWords(num) {
+  num = Math.round(Number(num) || 0);
+  if (num === 0) return "Zero";
+  // Adjustment credits (e.g. a Partial Retrieval rental reduction) carry a
+  // negative amount — floor()/modulo on a negative dividend round toward
+  // -Infinity in JS, producing negative crore/lakh/thousand buckets and
+  // "undefined" words below. Strip the sign first, prefix "Minus" after.
+  var isNegative = num < 0;
+  num = Math.abs(num);
+  var ones = ["", "One","Two","Three","Four","Five","Six","Seven","Eight","Nine","Ten","Eleven","Twelve","Thirteen","Fourteen","Fifteen","Sixteen","Seventeen","Eighteen","Nineteen"];
+  var tens = ["", "", "Twenty","Thirty","Forty","Fifty","Sixty","Seventy","Eighty","Ninety"];
+  function twoDigits(n) {
+    if (n < 20) return ones[n];
+    return tens[Math.floor(n/10)] + (n % 10 ? "-" + ones[n % 10] : "");
+  }
+  function threeDigits(n) {
+    var h = Math.floor(n/100), r = n % 100, s = "";
+    if (h) s += ones[h] + " Hundred";
+    if (h && r) s += " ";
+    if (r) s += twoDigits(r);
+    return s;
+  }
+  var crore = Math.floor(num / 10000000); num %= 10000000;
+  var lakh = Math.floor(num / 100000); num %= 100000;
+  var thousand = Math.floor(num / 1000); num %= 1000;
+  var hundred = num;
+  var parts = [];
+  if (crore) parts.push(threeDigits(crore) + " Crore");
+  if (lakh) parts.push(threeDigits(lakh) + " Lakh");
+  if (thousand) parts.push(threeDigits(thousand) + " Thousand");
+  if (hundred) parts.push(threeDigits(hundred));
+  return (isNegative ? "Minus " : "") + parts.join(" ");
+}
+
+function synthesizeItems(invoice, customer) {
+  var rate = (Number(invoice.amount) || 0) / (1 + GST_RATE);
+  var base = { qty: 1, rate: rate, tax: "GST" };
+  if (invoice.type === "Pro-rata Rental") {
+    return [Object.assign({}, base, { description: "Pro-rata Storage Rental", monthlyRental: customer.monthlyRent, billingStartDate: invoice.date })];
+  }
+  if (invoice.type === "Late Fee") {
+    return [Object.assign({}, base, { description: "Late Payment Charges", invoiceRef: "-" })];
+  }
+  if (invoice.type === "Pickup & Other Charges") {
+    return [Object.assign({}, base, { description: "Pickup & Other Charges", chargeType: "-", unit: "Trip" })];
+  }
+  return [Object.assign({}, base, { description: "Storage Monthly Rental", billingPeriod: "Monthly", startDate: invoice.date })];
+}
+
+function descriptionFor(invoice, item) {
+  var type = invoice.type;
+  if (type === "Pro-rata Rental") {
+    return { main: item.description || "Pro-rata Storage Rental", subs: ["Billing Start Date: " + (item.billingStartDate || invoice.date), "Monthly Rental: " + formatINR(item.monthlyRental || 0)] };
+  }
+  if (type === "Late Fee") {
+    var subs = ["Reference Proforma: " + (item.invoiceRef || "-")];
+    if (item.dueDate) subs.push("Original Due Date: " + item.dueDate);
+    if (item.daysDelayed !== undefined && item.daysDelayed !== null) subs.push("Days Delayed: " + item.daysDelayed);
+    return { main: item.description || "Late Payment Charges", subs: subs };
+  }
+  if (type === "Pickup & Other Charges") {
+    return { main: item.description || item.chargeType || "Pickup & Other Charges", subs: ["Charge Type: " + (item.chargeType || "-"), "Unit: " + (item.unit || "-")] };
+  }
+  return { main: item.description || "Storage Monthly Rental", subs: ["Billing Period: " + (item.billingPeriod || "Monthly"), "Period Start: " + (item.startDate || invoice.date)] };
+}
+
+function stateCodeFromGstin(gstin) {
+  return gstin ? gstin.substring(0, 2) : "";
+}
+
+// Destination after a successful Send — always the Proforma Invoices tab,
+// regardless of where this page was opened from (per the Send workflow spec).
+function proformaInvoicesTabUrl(customerId) {
+  return "Billing-SW-Home.html?customerId=" + encodeURIComponent(customerId) + "&tab=transactions&sub=proforma-invoices";
+}
+
+// This page's own URL (including its own returnUrl, so the chain back to
+// wherever *it* was opened from is preserved) — used as the returnUrl when
+// linking out to a Tax Invoice generated/linked from this Proforma, so that
+// Tax Invoice's Close comes straight back here.
+function selfProformaUrl(customerId, invoiceId, returnUrl) {
+  var u = "proforma-details.html?customerId=" + encodeURIComponent(customerId) + "&invoiceId=" + encodeURIComponent(invoiceId);
+  if (returnUrl) u += "&returnUrl=" + encodeURIComponent(returnUrl);
+  return u;
+}
+function taxInvoiceUrlFrom(customerId, taxInvoiceId, myReturnUrl) {
+  return "tax-invoice-details.html?customerId=" + encodeURIComponent(customerId) + "&invoiceId=" + encodeURIComponent(taxInvoiceId) + "&returnUrl=" + encodeURIComponent(myReturnUrl);
+}
+
+// Opens the New Proforma form (on Billing-SW-Home.html) pre-filled with this
+// Draft's data — Edit reuses that page instead of a separate edit page/mode.
+function editProformaUrl(customerId, invoiceId) {
+  return "Billing-SW-Home.html?customerId=" + encodeURIComponent(customerId) + "&tab=transactions&sub=proforma-invoices&edit=" + encodeURIComponent(invoiceId);
+}
+
+function todayIso() {
+  var p = (PaymentStore.TODAY_STR || "").split("/");
+  return p.length === 3 ? (p[2] + "-" + p[1] + "-" + p[0]) : "";
+}
+function isoToDmy(iso) {
+  var p = (iso || "").split("-");
+  return p.length === 3 ? (p[2] + "/" + p[1] + "/" + p[0]) : "";
+}
+
+var ALLOWED_RECEIPT_EXTENSIONS = ["pdf", "jpg", "jpeg", "png"];
+var MAX_RECEIPT_BYTES = 10 * 1024 * 1024;
+
+function RecordPaymentModal(props) {
+  var invoice = props.invoice, customerId = props.customerId;
+  var React_ = React;
+  var _pd = React_.useState(todayIso()), paymentDate = _pd[0], setPaymentDate = _pd[1];
+  var _pm = React_.useState(""), paymentMethod = _pm[0], setPaymentMethod = _pm[1];
+  var _pr = React_.useState(""), paymentReference = _pr[0], setPaymentReference = _pr[1];
+  var _rf = React_.useState(null), receiptFile = _rf[0], setReceiptFile = _rf[1];
+  var _er = React_.useState({}), errors = _er[0], setErrors = _er[1];
+  var _sb = React_.useState(false), submitting = _sb[0], setSubmitting = _sb[1];
+
+  function validate() {
+    var errs = {};
+    if (!paymentDate) errs.paymentDate = "Payment date is required.";
+    if (!paymentMethod) errs.paymentMethod = "Please select a payment method.";
+    if (!paymentReference.trim()) errs.paymentReference = "Payment reference is required.";
+    if (!receiptFile) {
+      errs.receiptFile = "Please attach the payment receipt.";
+    } else {
+      var ext = (receiptFile.name.split(".").pop() || "").toLowerCase();
+      if (ALLOWED_RECEIPT_EXTENSIONS.indexOf(ext) === -1) {
+        errs.receiptFile = "Only PDF, JPG, JPEG, or PNG files are allowed.";
+      } else if (receiptFile.size > MAX_RECEIPT_BYTES) {
+        errs.receiptFile = "File size must not exceed 10 MB.";
+      }
+    }
+    return errs;
+  }
+
+  function handleFileChange(e) {
+    setReceiptFile(e.target.files && e.target.files[0] ? e.target.files[0] : null);
+  }
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    var errs = validate();
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+
+    setSubmitting(true);
+    var reader = new FileReader();
+    reader.onload = function () {
+      var details = {
+        paymentDate: isoToDmy(paymentDate),
+        paymentMethod: paymentMethod,
+        paymentReference: paymentReference.trim(),
+        receiptFile: { name: receiptFile.name, type: receiptFile.type, size: receiptFile.size, dataUrl: reader.result },
+        recordedBy: "Finance Team"
+      };
+      var result = PaymentStore.recordPayment(customerId, invoice.id, details);
+      setSubmitting(false);
+      if (result) {
+        alert("✅ Payment recorded successfully.");
+        // alert() blocks until OK is clicked — navigation resumes here.
+        window.location.href = proformaInvoicesTabUrl(customerId);
+      }
+    };
+    reader.onerror = function () {
+      setSubmitting(false);
+      setErrors({ receiptFile: "Could not read the file. Please try again." });
+    };
+    reader.readAsDataURL(receiptFile);
+  }
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal-box">
+        <div className="modal-header">
+          <h2>Record Payment</h2>
+          <button className="modal-close" onClick={props.onClose} aria-label="Close">&times;</button>
+        </div>
+        <form onSubmit={handleSubmit}>
+          <div className="modal-body">
+            <div className="modal-field">
+              <label>Amount to Record</label>
+              <div className="pay-now-value">{formatINR(invoice.balance)}</div>
+            </div>
+
+            <div className="modal-field">
+              <label>Payment Date <span className="req">*</span></label>
+              <input
+                type="date"
+                className={errors.paymentDate ? "err" : ""}
+                value={paymentDate}
+                onChange={function(e){ setPaymentDate(e.target.value); }}
+              />
+              {errors.paymentDate && <div className="modal-error">{errors.paymentDate}</div>}
+            </div>
+
+            <div className="modal-field">
+              <label>Payment Method <span className="req">*</span></label>
+              <select
+                className={errors.paymentMethod ? "err" : ""}
+                value={paymentMethod}
+                onChange={function(e){ setPaymentMethod(e.target.value); }}
+              >
+                <option value="">Select payment method...</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="UPI">UPI</option>
+                <option value="Cash">Cash</option>
+                <option value="Payment Link">Payment Link</option>
+              </select>
+              {errors.paymentMethod && <div className="modal-error">{errors.paymentMethod}</div>}
+            </div>
+
+            <div className="modal-field">
+              <label>Payment Reference <span className="req">*</span></label>
+              <input
+                type="text"
+                className={errors.paymentReference ? "err" : ""}
+                placeholder="UTR / Transaction ID / Receipt No."
+                value={paymentReference}
+                onChange={function(e){ setPaymentReference(e.target.value); }}
+              />
+              {errors.paymentReference && <div className="modal-error">{errors.paymentReference}</div>}
+            </div>
+
+            <div className="modal-field">
+              <label>Attach Payment Receipt <span className="req">*</span></label>
+              <input
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png"
+                onChange={handleFileChange}
+              />
+              <div className="modal-hint">PDF, JPG, JPEG, or PNG &middot; Max 10 MB</div>
+              {errors.receiptFile && <div className="modal-error">{errors.receiptFile}</div>}
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="abbtn" onClick={props.onClose} disabled={submitting}>Cancel</button>
+            <button type="submit" className="abbtn primary" disabled={submitting}>{submitting ? "Recording..." : "Record Payment"}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// Kept as its own list so new approval roles can be added without touching
+// the modal markup or validation logic.
+var APPROVAL_ROLES = ["Sales Head", "Team Lead"];
+
+function GenerateTaxInvoiceModal(props) {
+  var invoice = props.invoice, customerId = props.customerId;
+  var React_ = React;
+  var _rs = React_.useState(""), reason = _rs[0], setReason = _rs[1];
+  var _ab = React_.useState(""), approvedBy = _ab[0], setApprovedBy = _ab[1];
+  var _er = React_.useState({}), errors = _er[0], setErrors = _er[1];
+
+  function validate() {
+    var errs = {};
+    if (!reason.trim()) errs.reason = "Reason for conversion is required.";
+    if (!approvedBy) errs.approvedBy = "Please select who approved this.";
+    return errs;
+  }
+
+  function handleConfirm(e) {
+    e.preventDefault();
+    var errs = validate();
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+
+    // Existing Tax Invoice generation logic — unchanged, just now gated by this popup.
+    PaymentStore.generateTaxInvoiceFromProforma(customerId, invoice.id, { reason: reason.trim(), approvedBy: approvedBy });
+    var updated = PaymentStore.getCustomerData(customerId);
+    var proforma = (updated.invoices || []).filter(function(i){ return i.id === invoice.id; })[0];
+    if (proforma && proforma.taxInvoiceId) {
+      alert("✅ Tax Invoice Generated Successfully.");
+      // alert() blocks until OK is clicked — navigation resumes here.
+      window.location.href = proformaInvoicesTabUrl(customerId);
+    }
+  }
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal-box">
+        <div className="modal-header">
+          <h2>Generate Tax Invoice</h2>
+          <button className="modal-close" onClick={props.onClose} aria-label="Close">&times;</button>
+        </div>
+        <form onSubmit={handleConfirm}>
+          <div className="modal-body">
+            <div className="modal-info">
+              <span>You are about to convert this Proforma Invoice into a Tax Invoice.</span>
+              <span className="info-icon">
+                i
+                <span className="tooltip-bubble">
+                  <strong>GST Implication</strong>
+                  Converting a Proforma Invoice into a Tax Invoice creates a statutory GST document.
+                </span>
+              </span>
+            </div>
+
+            <div className="modal-field">
+              <label>Reason for Conversion <span className="req">*</span></label>
+              <textarea
+                rows="3"
+                className={errors.reason ? "err" : ""}
+                placeholder="Enter the reason for generating this Tax Invoice."
+                value={reason}
+                onChange={function(e){ setReason(e.target.value); }}
+              />
+              {errors.reason && <div className="modal-error">{errors.reason}</div>}
+            </div>
+
+            <div className="modal-field">
+              <label>Approved By <span className="req">*</span></label>
+              <select
+                className={errors.approvedBy ? "err" : ""}
+                value={approvedBy}
+                onChange={function(e){ setApprovedBy(e.target.value); }}
+              >
+                <option value="">Select approver...</option>
+                {APPROVAL_ROLES.map(function(role){ return <option key={role} value={role}>{role}</option>; })}
+              </select>
+              {errors.approvedBy && <div className="modal-error">{errors.approvedBy}</div>}
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="abbtn" onClick={props.onClose}>Cancel</button>
+            <button type="submit" className="abbtn primary">Generate Tax Invoice</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function ConfirmReasonModal(props) {
+  var React_ = React;
+  var _r = React_.useState(""), reason = _r[0], setReason = _r[1];
+  var _e = React_.useState({}), errors = _e[0], setErrors = _e[1];
+
+  function handleConfirm(e) {
+    e.preventDefault();
+    if (!reason.trim()) { setErrors({ reason: "Reason is required." }); return; }
+    props.onConfirm(reason.trim());
+  }
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal-box">
+        <div className="modal-header">
+          <h2>{props.title}</h2>
+          <button className="modal-close" onClick={props.onClose} aria-label="Close">&times;</button>
+        </div>
+        <form onSubmit={handleConfirm}>
+          <div className="modal-body">
+            <div className="modal-info"><span>{props.message}</span></div>
+            <div className="modal-field">
+              <label>Reason <span className="req">*</span></label>
+              <textarea
+                rows="3"
+                className={errors.reason ? "err" : ""}
+                placeholder="Enter a reason..."
+                value={reason}
+                onChange={function(e){ setReason(e.target.value); }}
+              />
+              {errors.reason && <div className="modal-error">{errors.reason}</div>}
+            </div>
+          </div>
+          <div className="modal-footer">
+            <button type="button" className="abbtn" onClick={props.onClose}>Cancel</button>
+            <button type="submit" className="abbtn danger">{props.confirmLabel}</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// Proforma actions are driven entirely by status — this is the single source
+// of truth for what's visible where. No manual status override exists in the UI.
+var PROFORMA_STATUS_ACTIONS = {
+  "Draft": ["edit", "send", "downloadPdf", "print", "sendMail"],
+  "Sent": ["downloadPdf", "print", "sendMail", "recordPayment", "generateTaxInvoice", "void"],
+  "Overdue": ["recordPayment", "generateTaxInvoice", "void", "downloadPdf", "print", "sendMail"],
+  "Partially Paid": ["recordPayment", "generateTaxInvoice", "void", "downloadPdf", "print", "sendMail"],
+  "Converted": ["viewTaxInvoice", "downloadPdf", "print"],
+  "Void": [],
+  // Not reachable from the UI anymore (Write Off was removed for Proformas),
+  // but kept so any pre-existing Write-off Proforma still renders read-only.
+  "Write-off": []
+};
+// Legacy seed data predates this lifecycle and used "Paid" directly — treat
+// it the same as "Sent" so those invoices can still be reconciled.
+var PROFORMA_STATUS_ALIAS = { "Paid": "Sent" };
+
+function actionsForProformaStatus(status) {
+  var key = PROFORMA_STATUS_ALIAS[status] || status;
+  return PROFORMA_STATUS_ACTIONS[key] || [];
+}
+
+function statusSlug(status) {
+  return (status || "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+}
+
+// Mock email send — email integration doesn't exist yet. Swap the body of
+// this function for a real API call (e.g. POST /api/invoices/:id/send-mail)
+// later; callers already treat this as an async call, so no UI changes
+// would be needed at the call site.
+function sendMailApi(invoiceId) {
+  return new Promise(function (resolve) {
+    setTimeout(resolve, 1200);
+  });
+}
+
+// Mock Paytm gateway — no real payment gateway integration exists yet. Swap
+// the body of this function for the actual Paytm SDK/redirect call later;
+// it already resolves async with a transaction reference, so PayNowModal's
+// call site wouldn't need to change.
+function initiatePaytmPayment(invoice) {
+  return new Promise(function (resolve) {
+    setTimeout(function () {
+      resolve({ transactionId: "PAYTMDUMMY" + Date.now() });
+    }, 1200);
+  });
+}
+
+function PayNowModal(props) {
+  var invoice = props.invoice, customer = props.customer, customerId = props.customerId;
+  var React_ = React;
+  var _pr = React_.useState(false), processing = _pr[0], setProcessing = _pr[1];
+
+  function handleProceedToPay() {
+    setProcessing(true);
+    initiatePaytmPayment(invoice).then(function (result) {
+      var details = {
+        paymentDate: PaymentStore.TODAY_STR,
+        paymentMethod: "Paytm",
+        paymentReference: result.transactionId,
+        receiptFile: null,
+        recordedBy: "Customer",
+        status: "Success"
+      };
+      // Existing Record Payment workflow — unchanged. Converts the Proforma,
+      // generates/updates the linked Tax Invoice as Paid.
+      var recordResult = PaymentStore.recordPayment(customerId, invoice.id, details);
+      setProcessing(false);
+      if (recordResult) {
+        alert("✅ Payment Successful");
+        // alert() blocks until OK is clicked — navigation resumes here.
+        window.location.href = proformaInvoicesTabUrl(customerId);
+      }
+    });
+  }
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal-box">
+        <div className="modal-header">
+          <h2>Pay Now</h2>
+          <button className="modal-close" onClick={props.onClose} aria-label="Close" disabled={processing}>&times;</button>
+        </div>
+        <div className="modal-body">
+          <div className="modal-field">
+            <label>Invoice Number</label>
+            <div className="pay-now-value">{invoice.id}</div>
+          </div>
+          <div className="modal-field">
+            <label>Customer Name</label>
+            <div className="pay-now-value">{customer.name}</div>
+          </div>
+          <div className="modal-field">
+            <label>Amount Payable</label>
+            <div className="pay-now-value pay-now-amount">{formatINR(invoice.balance)}</div>
+          </div>
+          <div className="modal-field">
+            <label>Payment Method</label>
+            <div className="pay-now-value">Dummy Paytm</div>
+          </div>
+        </div>
+        <div className="modal-footer">
+          <button type="button" className="abbtn" onClick={props.onClose} disabled={processing}>Cancel</button>
+          <button type="button" className="abbtn primary" onClick={handleProceedToPay} disabled={processing}>{processing ? "Processing..." : "Proceed to Pay"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ActionBar(props) {
+  var invoice = props.invoice, customerId = props.customerId, returnUrl = props.returnUrl;
+  var actions = actionsForProformaStatus(invoice.status);
+  function has(action) { return actions.indexOf(action) !== -1; }
+  function goClose() { window.location.href = returnUrl || ("Billing-SW-Home.html?customerId=" + encodeURIComponent(customerId)); }
+  var _sm = React.useState(false), sendingMail = _sm[0], setSendingMail = _sm[1];
+  var _mt = React.useState(false), showMailToast = _mt[0], setShowMailToast = _mt[1];
+  var _st = React.useState(false), showSendToast = _st[0], setShowSendToast = _st[1];
+  function handleSendMail() {
+    setSendingMail(true);
+    sendMailApi(invoice.id).then(function () {
+      setSendingMail(false);
+      setShowMailToast(true);
+      setTimeout(function () { setShowMailToast(false); }, 3000);
+    });
+  }
+  function handleSend() {
+    PaymentStore.sendProforma(customerId, invoice.id);
+    setShowSendToast(true);
+    // Toast is purely informational — navigation proceeds on its own timer
+    // rather than waiting on a dismiss click (there's nothing to dismiss).
+    setTimeout(function () {
+      window.location.href = proformaInvoicesTabUrl(customerId);
+    }, 1500);
+  }
+  function handleGenerateTaxInvoiceClick() {
+    if (invoice.taxInvoiceId) {
+      window.location.href = taxInvoiceUrlFrom(customerId, invoice.taxInvoiceId, selfProformaUrl(customerId, invoice.id, returnUrl));
+      return;
+    }
+    props.onOpenGenerateTaxInvoice();
+  }
+  function viewTaxInvoice() {
+    window.location.href = taxInvoiceUrlFrom(customerId, invoice.taxInvoiceId, selfProformaUrl(customerId, invoice.id, returnUrl));
+  }
+  return (
+    <div className="actionbar">
+      <span className="abtitle">
+        <b>{invoice.id}</b> &middot; Proforma Invoice
+        {invoice.status && <span className={"status-pill status-" + statusSlug(invoice.status)}>{invoice.status}</span>}
+      </span>
+      <button className="abbtn" onClick={goClose}>Close</button>
+      {has("edit") && <button className="abbtn" onClick={function(){ window.location.href = editProformaUrl(customerId, invoice.id); }}>Edit</button>}
+      {has("send") && <button className="abbtn" onClick={handleSend}>Send</button>}
+      {has("downloadPdf") && <button className="abbtn" onClick={function(){ window.print(); }}>Download PDF</button>}
+      {has("print") && <button className="abbtn" onClick={function(){ window.print(); }}>Print</button>}
+      {has("sendMail") && <button className="abbtn" onClick={handleSendMail} disabled={sendingMail}>{sendingMail ? "Sending..." : "Send Mail"}</button>}
+      {has("viewTaxInvoice") && <button className="abbtn" onClick={viewTaxInvoice}>View Linked Tax Invoice</button>}
+      {has("recordPayment") && <button className="abbtn" onClick={props.onRecordPayment}>Record Payment</button>}
+      {has("generateTaxInvoice") && <button className="abbtn primary" onClick={handleGenerateTaxInvoiceClick}>Generate Tax Invoice</button>}
+      {has("void") && <button className="abbtn danger" onClick={props.onOpenVoid}>Void</button>}
+      {showMailToast && <div className="toast">✅ Mail Sent Successfully</div>}
+      {showSendToast && <div className="toast">✅ Proforma Invoice Issued Successfully</div>}
+    </div>
+  );
+}
+
+function ProformaDocument(props) {
+  var customer = props.customer, invoice = props.invoice;
+  // Pay Now reuses the same "is a payment allowed right now" check the action
+  // bar's Record Payment button already uses — Sent/Overdue (and legacy Paid).
+  var showPayNow = actionsForProformaStatus(invoice.status).indexOf("recordPayment") !== -1;
+  var items = (invoice.items && invoice.items.length) ? invoice.items : synthesizeItems(invoice, customer);
+
+  var rows = items.map(function(item) {
+    var qty = Number(item.qty) || 0;
+    var rate = Number(item.rate) || 0;
+    var base = qty * rate;
+    var gstAmt = item.tax === "GST" ? base * GST_RATE : 0;
+    var cgst = gstAmt / 2, sgst = gstAmt / 2;
+    var desc = descriptionFor(invoice, item);
+    return { desc: desc, qty: qty, rate: rate, base: base, cgst: cgst, sgst: sgst, total: base + gstAmt, taxed: item.tax === "GST" };
+  });
+
+  var hasSnapshot = invoice.items && invoice.items.length;
+  var subTotal = hasSnapshot ? Number(invoice.subTotal) || 0 : rows.reduce(function(s, r){ return s + r.base; }, 0);
+  var cgstTotal = hasSnapshot ? (Number(invoice.taxTotal) || 0) / 2 : rows.reduce(function(s, r){ return s + r.cgst; }, 0);
+  var sgstTotal = hasSnapshot ? (Number(invoice.taxTotal) || 0) / 2 : rows.reduce(function(s, r){ return s + r.sgst; }, 0);
+  var grandTotal = Number(invoice.amount) || 0;
+  // Balance Due is read straight from the Proforma's own balance field —
+  // the same running total every payment function (recordPayment,
+  // applyPaymentAllocations, ...) already maintains — so Payment Received
+  // is just its complement against the original invoice amount. Equivalent
+  // to summing the payments recorded against this invoice, without needing
+  // that list here.
+  var balanceDue = Math.max(0, Number(invoice.balance) || 0);
+  var paymentReceived = Math.max(0, grandTotal - balanceDue);
+  var paymentStatus = balanceDue <= 0 && grandTotal > 0 ? "Paid" : (paymentReceived > 0 ? "Partially Paid" : "Unpaid");
+
+  var addressLines = (customer.billingAddress || "").split(",").map(function(s){ return s.trim(); }).filter(Boolean);
+
+  return (
+    <div className="pf-page">
+      <div className="pf-header">
+        <div className="pf-header-left">
+          <img className="pf-logo" src="safestorage-logo.png" alt="Safe Storage" />
+          <div>
+            <p className="pf-company-name">Safe Storage Technologies and<br/>Services Private Limited</p>
+            <div className="pf-company-address">
+              4th Floor, Neil Rao Towers,<br/>
+              I, Rd Number 3, Vijayanagar,<br/>
+              EPIP Zone, Whitefield,<br/>
+              Bengaluru, Karnataka 560066.<br/>
+              GST - 29AAFCV1128G1ZD
+            </div>
+          </div>
+        </div>
+        <div className="pf-title">
+          <h1>PROFORMA INVOICE</h1>
+          <div className="pf-warn">*THIS IS NOT A TAX INVOICE*</div>
+        </div>
+      </div>
+
+      <div className="pf-infobox">
+        <div className="col">
+          <div className="pf-row"><span className="label">Proforma No.</span><span className="colon">:</span><span className="value">{invoice.id}</span></div>
+          <div className="pf-row"><span className="label">Proforma Date</span><span className="colon">:</span><span className="value">{invoice.date}</span></div>
+          <div className="pf-row"><span className="label">Payment Terms</span><span className="colon">:</span><span className="value">{invoice.terms || customer.paymentTerms}</span></div>
+          <div className="pf-row"><span className="label">Payment Due Date</span><span className="colon">:</span><span className="value">{invoice.dueDate}</span></div>
+        </div>
+        <div className="col">
+          <div className="pf-row"><span className="label">Place Of Supply</span><span className="colon">:</span><span className="value">{customer.placeOfSupply} ({stateCodeFromGstin(customer.gstin)})</span></div>
+          <div className="pf-row"><span className="label">Currency</span><span className="colon">:</span><span className="value">{customer.currency}</span></div>
+        </div>
+      </div>
+
+      <div className="pf-billto">
+        <div className="pf-billto-head">Bill To</div>
+        <div className="pf-billto-body">
+          <div className="name">{customer.name}</div>
+          {addressLines.map(function(line, i){ return <div key={i}>{line}</div>; })}
+          <div>India</div>
+        </div>
+      </div>
+
+      <table className="pf-items">
+        <thead>
+          <tr>
+            <th rowSpan="2" style={{width:"28px"}}>#</th>
+            <th rowSpan="2">Item &amp; Description</th>
+            <th rowSpan="2" className="num" style={{width:"48px"}}>Qty</th>
+            <th rowSpan="2" className="num" style={{width:"70px"}}>Rate</th>
+            <th colSpan="2">CGST</th>
+            <th colSpan="2">SGST</th>
+            <th rowSpan="2" className="num" style={{width:"80px"}}>Amount</th>
+          </tr>
+          <tr>
+            <th className="num" style={{width:"46px"}}>%</th>
+            <th className="num" style={{width:"64px"}}>Amt</th>
+            <th className="num" style={{width:"46px"}}>%</th>
+            <th className="num" style={{width:"64px"}}>Amt</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(function(r, i){
+            return (
+              <tr key={i}>
+                <td className="center">{i + 1}</td>
+                <td className="desc">
+                  <div>{r.desc.main}</div>
+                  {r.desc.subs.map(function(s, si){ return <div key={si} className="sub">{s}</div>; })}
+                </td>
+                <td className="num">{r.qty.toFixed(2)}</td>
+                <td className="num">{formatPlain(r.rate)}</td>
+                <td className="num">{r.taxed ? "9%" : "-"}</td>
+                <td className="num">{r.taxed ? formatPlain(r.cgst) : "-"}</td>
+                <td className="num">{r.taxed ? "9%" : "-"}</td>
+                <td className="num">{r.taxed ? formatPlain(r.sgst) : "-"}</td>
+                <td className="num">{formatPlain(r.base)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      <div className="pf-bottom">
+        <div className="pf-bottom-left">
+          <div className="pf-words">
+            <div className="lbl">Total In Words</div>
+            <div className="val">Rupees {numberToWords(grandTotal)} Only</div>
+          </div>
+
+          <div className="pf-notes">
+            <h4>Notes:</h4>
+            <ul>
+              <li>This is not a tax invoice.</li>
+              <li>Please make the payment by or before the due date mentioned above.</li>
+              <li>GST invoice will be generated after receipt of payment.</li>
+              <li>Late fee/interest may be applicable if payment is not received by the due date.</li>
+            </ul>
+          </div>
+
+          <div className="pf-payment">
+            <h4>Payment Options</h4>
+            <div className="lines">
+              Name: Safe Storage Technologies and Services Private Limited<br/>
+              Bank: ICICI Bank&nbsp;&nbsp;&nbsp;Account Type: Current Account<br/>
+              Account Number: 029905003218<br/>
+              IFSC Code: ICIC0000299
+            </div>
+            <div className="pf-qr-row">
+              <img src="QR Code.png" alt="UPI QR" />
+              <div className="cap">Scan here to Pay Via<br/>UPI</div>
+            </div>
+          </div>
+        </div>
+
+        <div className="pf-bottom-right">
+          <div className="pf-summary">
+            <div className="line"><span>Sub Total</span><span>{formatPlain(subTotal)}</span></div>
+            <div className="line"><span>CGST (9%)</span><span>{formatPlain(cgstTotal)}</span></div>
+            <div className="line"><span>SGST (9%)</span><span>{formatPlain(sgstTotal)}</span></div>
+            <div className="line total"><span>Invoice Total</span><span>{formatINR(grandTotal)}</span></div>
+            <div className="line"><span>Payment Received</span><span>{formatINR(paymentReceived)}</span></div>
+            <div className="line payable"><span>Balance Due</span><span>{formatINR(balanceDue)}</span></div>
+          </div>
+
+          <div className="pf-payment-status">
+            <span>Payment Status</span>
+            <span className={"status-pill pmt-" + statusSlug(paymentStatus)}>{paymentStatus}</span>
+          </div>
+
+          {showPayNow && (
+            <div className="pay-now-wrap">
+              <button className="pay-now-btn" onClick={props.onPayNow}>Pay Now</button>
+            </div>
+          )}
+
+          <div className="pf-itc-note">Note: This is a proforma invoice and not valid for claiming input tax credit.</div>
+
+          <div className="pf-sign">
+            <img src="Sign.png" alt="Authorized Signature" />
+          </div>
+        </div>
+      </div>
+
+      <div className="pf-footer">
+        <div>This is an electronically generated document and does not require a physical signature.</div>
+        <div className="thanks">Thank you for your business!</div>
+        <div>For any queries, please contact us at +91 80 xxxx xxxx&nbsp;&nbsp;|&nbsp;&nbsp;info@safestorage.in</div>
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  var urlParams = new URLSearchParams(window.location.search);
+  var customerId = urlParams.get("customerId");
+  var invoiceId = urlParams.get("invoiceId");
+  var returnUrl = urlParams.get("returnUrl");
+  var _rp = React.useState(false), showRecordPayment = _rp[0], setShowRecordPayment = _rp[1];
+  var _gt = React.useState(false), showGenerateTaxInvoice = _gt[0], setShowGenerateTaxInvoice = _gt[1];
+  var _vd = React.useState(false), showVoid = _vd[0], setShowVoid = _vd[1];
+  var _pn = React.useState(false), showPayNow = _pn[0], setShowPayNow = _pn[1];
+
+  // Applies the automatic Sent -> Overdue transition (if due) on every load.
+  var data = PaymentStore.refreshProformaOverdueStatus(customerId, invoiceId);
+  var invoice = (data.invoices || []).filter(function(i){ return i.id === invoiceId; })[0];
+
+  if (!invoice) {
+    return (
+      <div>
+        <ActionBar invoice={{id: invoiceId || "Unknown", status: ""}} customerId={customerId} returnUrl={returnUrl} />
+        <div className="pf-notfound">
+          <p>Proforma <b>{invoiceId}</b> could not be found for this customer.</p>
+        </div>
+      </div>
+    );
+  }
+
+  var isReadOnly = invoice.status === "Void" || invoice.status === "Write-off";
+
+  return (
+    <div>
+      <ActionBar
+        invoice={invoice}
+        customerId={customerId}
+        returnUrl={returnUrl}
+        onRecordPayment={function(){ setShowRecordPayment(true); }}
+        onOpenGenerateTaxInvoice={function(){ setShowGenerateTaxInvoice(true); }}
+        onOpenVoid={function(){ setShowVoid(true); }}
+      />
+      {invoice.taxInvoiceId && (
+        <div className="linkbanner">
+          Tax Invoice:&nbsp;
+          <a href={taxInvoiceUrlFrom(customerId, invoice.taxInvoiceId, selfProformaUrl(customerId, invoice.id, returnUrl))}>{invoice.taxInvoiceId}</a>
+        </div>
+      )}
+      {isReadOnly && (
+        <div className="readonly-banner">
+          This Proforma Invoice is {invoice.status === "Void" ? "Void" : "Written Off"} and is read-only. No further actions are allowed.
+        </div>
+      )}
+      <div className="page-wrap">
+        <ProformaDocument customer={data.customer} invoice={invoice} onPayNow={function(){ setShowPayNow(true); }} />
+      </div>
+      {showRecordPayment && (
+        <RecordPaymentModal invoice={invoice} customerId={customerId} onClose={function(){ setShowRecordPayment(false); }} />
+      )}
+      {showPayNow && (
+        <PayNowModal invoice={invoice} customer={data.customer} customerId={customerId} onClose={function(){ setShowPayNow(false); }} />
+      )}
+      {showGenerateTaxInvoice && (
+        <GenerateTaxInvoiceModal invoice={invoice} customerId={customerId} onClose={function(){ setShowGenerateTaxInvoice(false); }} />
+      )}
+      {showVoid && (
+        <ConfirmReasonModal
+          title="Void Proforma Invoice"
+          message="This Proforma Invoice will be marked Void and become read-only. This cannot be undone."
+          confirmLabel="Void Invoice"
+          onClose={function(){ setShowVoid(false); }}
+          onConfirm={function(reason){
+            PaymentStore.voidProforma(customerId, invoice.id, reason);
+            alert("✅ Proforma Invoice Voided Successfully.");
+            // alert() blocks until OK is clicked — navigation resumes here.
+            window.location.href = proformaInvoicesTabUrl(customerId);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>

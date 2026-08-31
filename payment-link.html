@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8" />
+<title>Payment Link</title>
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="payment-store.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #e9edf1; font-family: Arial, Helvetica, sans-serif; color: #1a1a1a; }
+
+  input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    background: #fff; border-bottom: 1px solid #d8dee3;
+    padding: 10px 16px; display: flex; align-items: center; gap: 8px;
+  }
+  .topbar .brand { font-size: 14px; font-weight: 700; color: #d9480f; margin-right: auto; }
+  .abbtn {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 500; padding: 7px 12px; border-radius: 6px;
+    border: 1px solid #d0d5db; background: #fff; color: #333; cursor: pointer;
+  }
+  .abbtn:hover { background: #f4f6f8; }
+  .abbtn.primary { background: #0d7a3f; border-color: #0d7a3f; color: #fff; }
+  .abbtn.primary:hover { background: #0b6836; }
+  .abbtn:disabled { opacity: 0.6; cursor: default; }
+
+  .page-wrap { display: flex; justify-content: center; padding: 28px 12px; }
+  .pay-page { width: 560px; max-width: 100%; }
+
+  .card {
+    background: #fff; border: 1px solid #e0e4e8; border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.06); padding: 24px; margin-bottom: 16px;
+  }
+  .card h2 { margin: 0 0 16px; font-size: 17px; font-weight: 800; color: #1a1a1a; }
+
+  .row { display: flex; justify-content: space-between; padding: 8px 0; font-size: 13.5px; border-bottom: 1px solid #f0f0f0; }
+  .row:last-child { border-bottom: none; }
+  .row .label { color: #666; }
+  .row .value { font-weight: 700; color: #1a1a1a; }
+
+  .invoice-list { margin: 8px 0 16px; }
+  .invoice-row { display: flex; justify-content: space-between; padding: 8px 10px; font-size: 13px; border: 1px solid #eee; border-radius: 6px; margin-bottom: 6px; }
+  .invoice-row .inv-id { font-weight: 700; }
+  .invoice-row .inv-due { color: #666; }
+
+  .total-line { display: flex; justify-content: space-between; align-items: center; padding: 14px 0 4px; font-size: 16px; font-weight: 800; }
+  .total-line .amt { color: #0d7a3f; }
+
+  .status-banner {
+    text-align: center; padding: 40px 20px; font-size: 14px; color: #555;
+  }
+  .status-banner .icon { font-size: 40px; margin-bottom: 12px; }
+
+  .pay-btn-wrap { text-align: center; margin-top: 8px; }
+  .pay-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 15px; font-weight: 700; padding: 12px 28px; border-radius: 8px;
+    border: none; background: #0d7a3f; color: #fff; cursor: pointer;
+  }
+  .pay-btn:hover { background: #0b6836; }
+  .pay-btn:disabled { opacity: 0.6; cursor: default; }
+
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(20, 20, 20, 0.5);
+    display: flex; align-items: center; justify-content: center; z-index: 200; padding: 16px;
+  }
+  .modal-box {
+    background: #fff; border-radius: 8px; width: 420px; max-width: 100%;
+    max-height: 90vh; overflow-y: auto; box-shadow: 0 12px 40px rgba(0,0,0,0.25);
+  }
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px; border-bottom: 1px solid #e5e5e5;
+  }
+  .modal-header h2 { margin: 0; font-size: 16px; font-weight: 700; }
+  .modal-close { background: none; border: none; font-size: 20px; line-height: 1; color: #888; cursor: pointer; padding: 2px 6px; }
+  .modal-close:hover { color: #333; }
+  .modal-body { padding: 18px 20px; }
+  .modal-field { margin-bottom: 16px; }
+  .modal-field:last-child { margin-bottom: 0; }
+  .modal-field label { display: block; font-size: 13px; font-weight: 600; color: #333; margin-bottom: 6px; }
+  .modal-field input[type="number"] {
+    width: 100%; padding: 8px 10px; font-size: 13px; font-family: inherit;
+    border: 1px solid #ccc; border-radius: 6px; background: #fff; color: #1a1a1a;
+  }
+  .modal-hint { font-size: 11.5px; color: #777; margin-top: 4px; }
+  .modal-value { font-size: 14px; font-weight: 700; color: #1a1a1a; }
+  .modal-footer {
+    display: flex; justify-content: flex-end; gap: 8px;
+    padding: 14px 20px; border-top: 1px solid #e5e5e5;
+  }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+// Blurs a focused numeric input on mouse-wheel scroll so scrolling the page
+// never silently changes its value — a standard companion to hiding the
+// spinner arrows, applies to every input[type=number] without needing a
+// handler wired on each one individually.
+document.addEventListener("wheel", function (e) {
+  if (document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.type === "number") {
+    document.activeElement.blur();
+  }
+}, { passive: true });
+
+function formatINR(amount) {
+  var n = Number(amount) || 0;
+  return '₹' + n.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+}
+
+// Mock Paytm gateway — same shape as the one used on the Proforma Invoice's
+// Pay Now flow. Swap the body for the real Paytm SDK/redirect later; callers
+// already treat this as async, so nothing else would need to change.
+function initiatePaytmPayment(paymentLink) {
+  return new Promise(function (resolve) {
+    setTimeout(function () {
+      resolve({ transactionId: "PAYTMDUMMY" + Date.now() });
+    }, 1200);
+  });
+}
+
+function PayLinkModal(props) {
+  var paymentLink = props.paymentLink, dueAmount = props.dueAmount, onClose = props.onClose, onPaid = props.onPaid;
+  var React_ = React;
+  var _amt = React_.useState(String(dueAmount)), amountStr = _amt[0], setAmountStr = _amt[1];
+  var _proc = React_.useState(false), processing = _proc[0], setProcessing = _proc[1];
+  var _err = React_.useState(""), error = _err[0], setError = _err[1];
+
+  function handleProceedToPay() {
+    var amount = Number(amountStr);
+    if (paymentLink.allowPartial) {
+      if (!amount || amount <= 0) { setError("Enter an amount greater than 0."); return; }
+      if (amount > dueAmount) { setError("Amount cannot exceed " + formatINR(dueAmount) + "."); return; }
+    } else {
+      amount = dueAmount;
+    }
+    setError("");
+    setProcessing(true);
+    initiatePaytmPayment(paymentLink).then(function () {
+      setProcessing(false);
+      onPaid(amount);
+    });
+  }
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal-box">
+        <div className="modal-header">
+          <h2>Pay Now</h2>
+          <button className="modal-close" onClick={onClose} aria-label="Close" disabled={processing}>&times;</button>
+        </div>
+        <div className="modal-body">
+          {paymentLink.allowPartial ? (
+            <div className="modal-field">
+              <label>Amount to Pay</label>
+              <input
+                type="number"
+                min="1"
+                max={dueAmount}
+                step="0.01"
+                value={amountStr}
+                onChange={function(e){ setAmountStr(e.target.value); }}
+              />
+              <div className="modal-hint">Up to {formatINR(dueAmount)} (partial payment allowed)</div>
+              {error && <div className="modal-hint" style={{color:"#c81e1e"}}>{error}</div>}
+            </div>
+          ) : (
+            <div className="modal-field">
+              <label>Amount Payable</label>
+              <div className="modal-value">{formatINR(dueAmount)}</div>
+            </div>
+          )}
+          <div className="modal-field">
+            <label>Payment Method</label>
+            <div className="modal-value">Dummy Paytm</div>
+          </div>
+        </div>
+        <div className="modal-footer">
+          <button type="button" className="abbtn" onClick={onClose} disabled={processing}>Cancel</button>
+          <button type="button" className="abbtn primary" onClick={handleProceedToPay} disabled={processing}>{processing ? "Processing..." : "Proceed to Pay"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  var urlParams = new URLSearchParams(window.location.search);
+  var linkToken = urlParams.get("linkId");
+  var returnUrl = urlParams.get("returnUrl");
+  var _sp = React.useState(false), showPay = _sp[0], setShowPay = _sp[1];
+  var _rt = React.useState(0), refreshTick = _rt[0], setRefreshTick = _rt[1];
+  function refresh() { setRefreshTick(refreshTick + 1); }
+
+  var found = PaymentStore.findPaymentLinkByToken(linkToken);
+
+  function goClose() { window.location.href = returnUrl || "Billing-SW-Home.html"; }
+
+  if (!found) {
+    return (
+      <div>
+        <div className="topbar"><span className="brand">Safe Storage</span>{returnUrl && <button className="abbtn" onClick={goClose}>Close</button>}</div>
+        <div className="page-wrap">
+          <div className="pay-page">
+            <div className="card">
+              <div className="status-banner">
+                <div className="icon">⚠️</div>
+                <p>This payment link is invalid or could not be found.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  var customerId = found.customerId;
+  // Applies the automatic Active -> Expired transition (if due) on every load.
+  var bundle = PaymentStore.refreshPaymentLinkExpiry(customerId);
+  var paymentLink = (bundle.paymentLinks || []).filter(function(p){ return p.linkToken === linkToken; })[0];
+  var customer = bundle.customer;
+  var invoices = (paymentLink.invoiceIds || []).map(function(id){
+    return (bundle.invoices || []).filter(function(i){ return i.id === id; })[0];
+  }).filter(Boolean);
+  var dueAmount = invoices.reduce(function(s, i){ return s + (Number(i.balance) || 0); }, 0);
+
+  function handlePaid(amount) {
+    var result = PaymentStore.payPaymentLink(customerId, paymentLink.id, amount);
+    setShowPay(false);
+    if (result) {
+      alert("✅ Payment Successful");
+      // alert() blocks until OK is clicked — refresh resumes here, showing the receipt view.
+      refresh();
+    }
+  }
+
+  return (
+    <div>
+      <div className="topbar"><span className="brand">Safe Storage</span>{returnUrl && <button className="abbtn" onClick={goClose}>Close</button>}</div>
+      <div className="page-wrap">
+        <div className="pay-page">
+          {paymentLink.status === "Expired" && (
+            <div className="card">
+              <div className="status-banner">
+                <div className="icon">⌛</div>
+                <p>This payment link has expired.</p>
+              </div>
+            </div>
+          )}
+
+          {paymentLink.status === "Cancelled" && (
+            <div className="card">
+              <div className="status-banner">
+                <div className="icon">🚫</div>
+                <p>This payment link has been cancelled.</p>
+              </div>
+            </div>
+          )}
+
+          {paymentLink.status === "Paid" && (
+            <div className="card">
+              <div className="status-banner">
+                <div className="icon">✅</div>
+                <p>Payment of <b>{formatINR(paymentLink.paidAmount)}</b> was completed successfully on {paymentLink.paidDate}.</p>
+              </div>
+              <div className="row"><span className="label">Customer Name</span><span className="value">{customer.name}</span></div>
+              <div className="row"><span className="label">Invoice(s)</span><span className="value">{(paymentLink.invoiceIds || []).join(", ")}</span></div>
+            </div>
+          )}
+
+          {paymentLink.status === "Active" && (
+            <div className="card">
+              <h2>Payment Request</h2>
+              <div className="row"><span className="label">Customer Name</span><span className="value">{customer.name}</span></div>
+
+              <div className="invoice-list">
+                {invoices.map(function(inv){
+                  return (
+                    <div key={inv.id} className="invoice-row">
+                      <span className="inv-id">{inv.id}</span>
+                      <span className="inv-due">Due {inv.dueDate}</span>
+                      <span>{formatINR(inv.balance)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="total-line">
+                <span>Total Amount</span>
+                <span className="amt">{formatINR(dueAmount)}</span>
+              </div>
+
+              <div className="pay-btn-wrap">
+                <button className="pay-btn" onClick={function(){ setShowPay(true); }}>Pay Now</button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {showPay && paymentLink.status === "Active" && (
+        <PayLinkModal paymentLink={paymentLink} dueAmount={dueAmount} onClose={function(){ setShowPay(false); }} onPaid={handlePaid} />
+      )}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
+</body>
+</html>
