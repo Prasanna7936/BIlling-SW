@@ -966,8 +966,16 @@ function CreateInvoicePage(props) {
 
   var todayStr = todayDMY();
   var invoiceType = editingInvoice ? editingInvoice.type : (props.initialInvoiceType || INVOICE_TYPES[0]);
-  var invoiceNumberState = React.useState(editingInvoice ? editingInvoice.id : PaymentStore.genInvoiceId(todayStr));
+  // A preview only — the number isn't claimed until the record is written,
+  // so abandoning this form doesn't burn a serial and two forms open at once
+  // don't both save under it. See PaymentStore.peekInvoiceId.
+  var invoiceNumberState = React.useState(editingInvoice ? editingInvoice.id : PaymentStore.peekInvoiceId(todayStr));
   var invoiceNumber = invoiceNumberState[0], setInvoiceNumber = invoiceNumberState[1];
+  // Once the user types their own number the preview stops being ours to
+  // reassign, so it is saved verbatim and a clash is reported rather than
+  // silently corrected.
+  var numberEditedState = React.useState(false);
+  var numberEdited = numberEditedState[0], setNumberEdited = numberEditedState[1];
   var orderNumberState = React.useState(editingInvoice ? (editingInvoice.orderNumber || "") : "");
   var orderNumber = orderNumberState[0], setOrderNumber = orderNumberState[1];
   var invoiceDateState = React.useState(editingInvoice ? editingInvoice.date : todayStr);
@@ -1041,7 +1049,7 @@ function CreateInvoicePage(props) {
     if (isEditing) {
       onUpdate(record);
     } else {
-      onSave(record);
+      onSave(record, { autoNumbered: !numberEdited });
     }
   }
 
@@ -1076,7 +1084,7 @@ function CreateInvoicePage(props) {
               <div className="mt-1 px-3 py-2 border border-gray-200 rounded-md bg-gray-50 text-sm text-gray-700">{invoiceNumber}</div>
             ) : (
               <div>
-                <input className={"mt-1 w-full px-3 py-2 border rounded-md text-sm " + (submitAttempted && invoiceNumberMissing ? "border-red-400" : "border-gray-300")} value={invoiceNumber} onChange={function(e){ setInvoiceNumber(e.target.value); }} />
+                <input className={"mt-1 w-full px-3 py-2 border rounded-md text-sm " + (submitAttempted && invoiceNumberMissing ? "border-red-400" : "border-gray-300")} value={invoiceNumber} onChange={function(e){ setNumberEdited(true); setInvoiceNumber(e.target.value); }} />
                 {submitAttempted && invoiceNumberMissing && <p className="text-xs text-red-600 mt-1">Proforma Number is required.</p>}
               </div>
             )}
@@ -1763,10 +1771,21 @@ function TransactionsTab(props) {
     setRecordingPayment(false);
   }
 
-  function handleSaveInvoice(record) {
-    var updated = PaymentStore.addInvoice(data.customer.id, record);
+  function handleSaveInvoice(record, opts) {
+    var requested = record.id;
+    var updated;
+    try {
+      // addInvoice assigns the final number and writes it onto `record`.
+      updated = PaymentStore.addInvoice(data.customer.id, record, opts);
+    } catch (e) {
+      alert(e.message);
+      return;
+    }
     setData(updated);
     setCreatingInvoice(false);
+    if (record.id !== requested) {
+      alert("Proforma " + requested + " was taken while this form was open.\nSaved as " + record.id + " instead.");
+    }
   }
 
   function handleUpdateInvoice(record) {

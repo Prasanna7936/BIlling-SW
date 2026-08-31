@@ -127,7 +127,8 @@
   // financial year, and a per-bundle counter restarts the run for each new
   // customer (two customers would both get PI-26/27-0001). So the sequence is
   // derived by scanning every bundle in storage for the highest number already
-  // issued under the same prefix.
+  // issued under the same prefix, floored by a persisted high-water mark so
+  // that a number can never be handed out twice (see seqFloor).
 
   // Indian financial year runs 1 Apr - 31 Mar, so Jan-Mar belong to the FY
   // that opened the previous April. "26/27" == FY 2026-27.
@@ -137,10 +138,40 @@
     return String(startYear % 100).padStart(2, "0") + "/" + String((startYear + 1) % 100).padStart(2, "0");
   }
 
-  // Highest sequence already used under `prefix`, across every customer. The
-  // financial year lives inside the prefix, so a new FY starts back at 0001
-  // without any extra bookkeeping.
-  function nextGlobalSeq(collectionKey, prefix) {
+  // Highest number ever *issued* under `prefix`, kept separately from the
+  // documents themselves. Scanning the documents alone is not enough: if one
+  // is ever lost — a bundle flattened by a stale saveCustomerData, one
+  // customer's storage cleared — the scan drops back and the next call hands
+  // out a serial that has already gone out on a document. A GST serial must
+  // never repeat, so this mark only ever moves forward, and nothing below it
+  // is offered again.
+  var SEQ_KEY = "safestorage_payments_seq_v1";
+
+  function readSeqMarks() {
+    try {
+      var raw = localStorage.getItem(SEQ_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function seqFloor(prefix) {
+    return Number(readSeqMarks()[prefix]) || 0;
+  }
+
+  function raiseSeqFloor(prefix, n) {
+    var marks = readSeqMarks();
+    if (n > (Number(marks[prefix]) || 0)) {
+      marks[prefix] = n;
+      try { localStorage.setItem(SEQ_KEY, JSON.stringify(marks)); } catch (e) {}
+    }
+  }
+
+  // Highest sequence visible in storage under `prefix`, across every customer.
+  // The financial year lives inside the prefix, so a new FY starts back at
+  // 0001 without any extra bookkeeping.
+  function scanMaxSeq(collectionKey, prefix) {
     var all = readAll();
     var max = 0;
     var re = new RegExp("^" + prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(\\d+)$");
@@ -150,16 +181,66 @@
         if (m) max = Math.max(max, parseInt(m[1], 10));
       });
     });
-    return max + 1;
+    return max;
+  }
+
+  // The number this series would hand out next. Read-only — nothing is
+  // consumed, so it is safe for a form preview that may never be saved.
+  function peekSeq(collectionKey, prefix) {
+    return Math.max(scanMaxSeq(collectionKey, prefix), seqFloor(prefix)) + 1;
+  }
+
+  // The same number, but spent: the mark moves so no later call can offer it
+  // again. Only call this when the document is about to be written — a claim
+  // that is never persisted leaves a permanent gap in the series.
+  function claimSeq(collectionKey, prefix) {
+    var n = peekSeq(collectionKey, prefix);
+    raiseSeqFloor(prefix, n);
+    return n;
+  }
+
+  function seriesPrefix(docPrefix, dateStr) {
+    return docPrefix + "-" + financialYearLabel(dateStr) + "-";
+  }
+
+  function peekSeriesId(collectionKey, docPrefix, dateStr) {
+    var prefix = seriesPrefix(docPrefix, dateStr);
+    return prefix + String(peekSeq(collectionKey, prefix)).padStart(4, "0");
   }
 
   function genSeriesId(collectionKey, docPrefix, dateStr) {
-    var prefix = docPrefix + "-" + financialYearLabel(dateStr) + "-";
-    return prefix + String(nextGlobalSeq(collectionKey, prefix)).padStart(4, "0");
+    var prefix = seriesPrefix(docPrefix, dateStr);
+    return prefix + String(claimSeq(collectionKey, prefix)).padStart(4, "0");
+  }
+
+  // Does any customer already hold this document number? Numbers typed by
+  // hand bypass the series, so they are the one remaining path that can
+  // collide with a document that already exists.
+  function documentIdExists(collectionKey, id) {
+    var all = readAll();
+    return Object.keys(all).some(function (cid) {
+      return ((all[cid] || {})[collectionKey] || []).some(function (rec) {
+        return rec && rec.id === id;
+      });
+    });
+  }
+
+  // Keeps the mark ahead of a number entered by hand, so the next auto-issued
+  // document doesn't land straight back on top of it.
+  function noteManualId(id) {
+    var m = /^([A-Z]+-\d{2}\/\d{2}-)(\d+)$/.exec(id || "");
+    if (m) raiseSeqFloor(m[1], parseInt(m[2], 10));
   }
 
   function genInvoiceId(dateStr) {
     return genSeriesId("invoices", "PI", dateStr);
+  }
+
+  // Preview of the next Proforma number for a form that hasn't been saved.
+  // The number is only claimed when addInvoice writes the record, so two
+  // forms open at the same time no longer both save under the same PI.
+  function peekInvoiceId(dateStr) {
+    return peekSeriesId("invoices", "PI", dateStr);
   }
 
   function genTaxInvoiceId(dateStr) {
@@ -174,11 +255,11 @@
   // documents, so they stay a single running series with no financial-year
   // reset - but still global, so two customers never share a reference.
   function genPaymentId() {
-    return "PMT-" + String(nextGlobalSeq("payments", "PMT-")).padStart(4, "0");
+    return "PMT-" + String(claimSeq("payments", "PMT-")).padStart(4, "0");
   }
 
   function genPaymentLinkId() {
-    return "PL-" + String(nextGlobalSeq("paymentLinks", "PL-")).padStart(4, "0");
+    return "PL-" + String(claimSeq("paymentLinks", "PL-")).padStart(4, "0");
   }
 
 
@@ -196,9 +277,31 @@
     return all[customerId] || null;
   }
 
+  // Which document collections carry a statutory series in their id.
+  var SERIES_COLLECTIONS = ["invoices", "taxInvoices", "creditNotes"];
+
+  // The financial year a document belongs to is fixed by the serial it was
+  // issued under — but it was derived from the date field, which stays
+  // editable afterwards. Recording the series and year on the record the
+  // first time it is written means a later edit to that date can't leave a
+  // document claiming a year its own number doesn't belong to. Only ever
+  // fills blanks; an already-stamped record is never recomputed.
+  function stampSeries(bundle) {
+    SERIES_COLLECTIONS.forEach(function (key) {
+      ((bundle || {})[key] || []).forEach(function (rec) {
+        if (!rec || rec.series) return;
+        var m = /^([A-Z]+)-(\d{2}\/\d{2})-\d+$/.exec(rec.id || "");
+        if (!m) return;
+        rec.series = m[1];
+        rec.financialYear = m[2];
+      });
+    });
+    return bundle;
+  }
+
   function saveCustomerData(customerId, bundle) {
     var all = readAll();
-    all[customerId] = bundle;
+    all[customerId] = stampSeries(bundle);
     writeAll(all);
     return bundle;
   }
@@ -265,8 +368,21 @@
     return seeded;
   }
 
-  function addInvoice(customerId, invoiceRecord) {
+  // `opts.autoNumbered` says the id on this record is the untouched preview
+  // the form showed, not something the user typed. A preview goes stale --
+  // another tab may have saved that number while this form sat open -- so it
+  // is re-issued here, at the moment of writing, which is the only point the
+  // series can be read and spent together. A number the user typed is never
+  // silently changed; a clash is reported to them instead.
+  function addInvoice(customerId, invoiceRecord, opts) {
     var bundle = getCustomerData(customerId) || loadOrSeed(customerId);
+    if (opts && opts.autoNumbered) {
+      invoiceRecord.id = genInvoiceId(invoiceRecord.date);
+    } else if (documentIdExists("invoices", invoiceRecord.id)) {
+      throw new Error("Proforma number " + invoiceRecord.id + " is already in use.");
+    } else {
+      noteManualId(invoiceRecord.id);
+    }
     bundle.invoices = [invoiceRecord].concat(bundle.invoices || []);
     saveCustomerData(customerId, bundle);
     return bundle;
@@ -1019,7 +1135,9 @@
       var m = /^CUST-(\d+)$/.exec(id);
       if (m) max = Math.max(max, parseInt(m[1], 10));
     });
-    return "CUST-" + String(max + 1).padStart(4, "0");
+    var next = Math.max(max, seqFloor("CUST-")) + 1;
+    raiseSeqFloor("CUST-", next);
+    return "CUST-" + String(next).padStart(4, "0");
   }
 
   // Sum of what is still owed on open Proformas - the figure each dashboard
@@ -1099,6 +1217,7 @@
     createCustomer: createCustomer,
     genCustomerId: genCustomerId,
     genInvoiceId: genInvoiceId,
+    peekInvoiceId: peekInvoiceId,
     financialYearLabel: financialYearLabel,
     placeOfSupplyFromGstin: placeOfSupplyFromGstin
   };
